@@ -1,6 +1,6 @@
 {
   "name": "@xtaskjs/testing",
-  "version": "1.0.17",
+  "version": "1.0.19",
   "description": "In-memory testing runtime with module graph and DI overrides for xtaskjs.",
   "author": "Javier Rodriguez Soler",
   "homepage": "https://xtaskjs.io",
