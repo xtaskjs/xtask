@@ -1,5 +1,7 @@
 # @xtaskjs/mailer
 
+> Requires Node.js 20 or newer. This package uses Nodemailer 10 and Handlebars 4.7.10 or newer in the Handlebars 4 line.
+
 Mailer integration package for xtaskjs.
 
 This package is part of the xtaskjs project, hosted at [xtaskjs.io](https://xtaskjs.io).

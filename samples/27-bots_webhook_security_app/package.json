@@ -20,11 +20,11 @@
     "@xtaskjs/core": "workspace:*",
     "@xtaskjs/express-http": "workspace:*",
     "@xtaskjs/security": "workspace:*",
-    "express": "^5.1.0",
+    "express": "^5.3.0",
     "jsonwebtoken": "^9.0.2",
     "reflect-metadata": "^0.2.2",
     "@xtaskjs/config": "workspace:*",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/express": "^5.0.3",

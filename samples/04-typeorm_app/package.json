@@ -17,12 +17,12 @@
     "@xtaskjs/core": "workspace:*",
     "@xtaskjs/fastify-http": "workspace:*",
     "@xtaskjs/typeorm": "workspace:*",
-    "fastify": "^5.2.1",
+    "fastify": "^5.12.2",
     "reflect-metadata": "^0.2.2",
     "sql.js": "^1.13.0",
     "typeorm": "^0.3.28",
     "@xtaskjs/config": "workspace:*",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "ts-node": "^10.9.2",

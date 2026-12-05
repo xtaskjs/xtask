@@ -1,5 +1,7 @@
 # @xtaskjs/validation
 
+> The Zod adapter is tested with Zod 4.6.6 or newer in the Zod 4 line. The Valibot adapter is unaffected.
+
 Modern schema validation for xtaskjs using Zod or Valibot.
 
 This package integrates schema-first validation into the xtaskjs controller pipeline and dependency injection ecosystem.

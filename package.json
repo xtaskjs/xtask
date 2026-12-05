@@ -55,7 +55,25 @@
       "tar": ">=7.5.11",
       "esbuild": ">=0.25.0",
       "@tootallnate/once": ">=2.0.1",
-      "vite": ">=6.4.2"
+      "vite": ">=6.4.2",
+      "typeorm>sqlite3": "-",
+      "brace-expansion@1": "^1.1.20",
+      "brace-expansion@2": "^2.1.6",
+      "brace-expansion@5": "^5.0.11",
+      "cross-spawn@7": "^7.1.1",
+      "express@5>body-parser": "^2.4.0",
+      "ws@8": "^8.23.0",
+      "socket.io@4>engine.io": "~6.6.13",
+      "socket.io@4>socket.io-parser": "~4.2.7",
+      "express@5>proxy-addr": "^2.0.8",
+      "form-data@4": "^4.0.6",
+      "hono@4": "^4.12.25",
+      "fast-uri@3": "^3.1.7",
+      "@whiskeysockets/baileys>sharp": "^0.35.5",
+      "ip-address@10": "^10.3.1",
+      "axios@1": "^1.20.0",
+      "follow-redirects@1": "^1.16.2",
+      "@modelcontextprotocol/sdk>zod": "^4.6.6"
     }
   },
   "devDependencies": {

@@ -48,7 +48,7 @@
   },
   "peerDependencies": {
     "reflect-metadata": "^0.1.12 || ^0.2.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.7",
@@ -58,7 +58,7 @@
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.9.2",
     "vitest": "^4.1.7",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "module": "dist/esm/index.js"
 }

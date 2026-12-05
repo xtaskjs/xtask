@@ -18,7 +18,7 @@
     "@xtaskjs/throttler": "workspace:*",
     "reflect-metadata": "^0.2.2",
     "@xtaskjs/config": "workspace:*",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "ts-node": "^10.9.2",

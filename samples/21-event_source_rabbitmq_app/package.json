@@ -27,7 +27,7 @@
     "sql.js": "^1.13.0",
     "ts-morph": "^27.0.0",
     "typeorm": "^0.3.28",
-    "zod": "^3.25.76",
+    "zod": "^4.6.6",
     "@xtaskjs/config": "workspace:*"
   },
   "devDependencies": {

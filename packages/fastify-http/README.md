@@ -1,5 +1,7 @@
 # @xtaskjs/fastify-http
 
+> Requires Fastify 5.12.2 or newer in the Fastify 5 line. Fastify 4 is no longer supported by this adapter.
+
 Fastify adapter package for xtaskjs HTTP applications.
 
 This package is part of the xtaskjs project, hosted at [xtaskjs.io](https://xtaskjs.io).

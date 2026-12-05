@@ -1,26 +1,21 @@
 import type { Container } from "@xtaskjs/core";
 import type ejs from "ejs";
 import type Handlebars from "handlebars";
-import { SendMailOptions, Transport, TransportOptions, Transporter } from "nodemailer";
-import JSONTransport = require("nodemailer/lib/json-transport");
-import Mail = require("nodemailer/lib/mailer");
-import SMTPTransport = require("nodemailer/lib/smtp-transport");
-import StreamTransport = require("nodemailer/lib/stream-transport");
+import type {
+  MailDefaults,
+  SendMailOptions,
+  SentMessageInfo,
+  Transport,
+  TransportConfig,
+  TransportOptions,
+  Transporter,
+} from "nodemailer";
 
-export type MailerTransportInput =
-  | string
-  | SMTPTransport
-  | SMTPTransport.Options
-  | JSONTransport
-  | JSONTransport.Options
-  | StreamTransport
-  | StreamTransport.Options
-  | Transport
-  | TransportOptions;
-export type MailerTransportDefaults = Mail.Options;
+export type MailerTransportInput = string | TransportConfig | Transport | TransportOptions;
+export type MailerTransportDefaults = MailDefaults;
 export type MailerTransporter = Transporter;
 export type MailerSendOptions = SendMailOptions;
-export type MailerSendResult = Awaited<ReturnType<Transporter["sendMail"]>>;
+export type MailerSendResult = SentMessageInfo;
 export type MailerTemplateLocals = Record<string, any>;
 
 export interface MailerTemplateRenderResult {

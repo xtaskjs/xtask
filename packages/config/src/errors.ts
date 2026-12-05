@@ -1,6 +1,6 @@
 import type { ConfigValidationErrorOptions, ConfigValidationIssue } from "./types";
 
-const resolveIssuePath = (path: Array<string | number>): string => {
+const resolveIssuePath = (path: readonly PropertyKey[]): string => {
   if (!path.length) {
     return "$";
   }
@@ -8,7 +8,7 @@ const resolveIssuePath = (path: Array<string | number>): string => {
   return path.map((segment) => String(segment)).join(".");
 };
 
-const resolveIssueKey = (path: Array<string | number>): string => {
+const resolveIssueKey = (path: readonly PropertyKey[]): string => {
   const head = path[0];
   return typeof head === "string" ? head : "$";
 };

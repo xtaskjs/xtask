@@ -9,7 +9,7 @@ type ZodSchemaLike = {
   safeParseAsync: (value: unknown) => Promise<{
     success: boolean;
     data?: unknown;
-    error?: { issues?: Array<{ path?: Array<string | number>; message?: string; code?: string }> };
+    error?: { issues?: Array<{ path?: readonly PropertyKey[]; message?: string; code?: string }> };
   }>;
 };
 
@@ -22,18 +22,18 @@ type ValibotModule = {
 
 const validationSchemaMarker = "__xtaskValidationSchema" as const;
 
-const formatPath = (segments: Array<string | number> | undefined): string => {
+const formatPath = (segments: readonly PropertyKey[] | undefined): string => {
   if (!segments || segments.length === 0) {
     return "$";
   }
 
   return segments
-    .map((segment) => (typeof segment === "number" ? `[${segment}]` : segment))
+    .map((segment) => (typeof segment === "number" ? `[${segment}]` : String(segment)))
     .join(".")
     .replace(/\.\[/g, "[");
 };
 
-const normalizeZodIssues = (issues: Array<{ path?: Array<string | number>; message?: string; code?: string }> = []): ValidationIssue[] => {
+const normalizeZodIssues = (issues: Array<{ path?: readonly PropertyKey[]; message?: string; code?: string }> = []): ValidationIssue[] => {
   return issues.map((issue) => ({
     path: formatPath(issue.path),
     message: issue.message || "Invalid value",

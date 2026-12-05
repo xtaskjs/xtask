@@ -14,7 +14,7 @@
     "@xtaskjs/testing": "workspace:*",
     "reflect-metadata": "^0.2.2",
     "@xtaskjs/config": "workspace:*",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "nodemon": "^3.1.10",

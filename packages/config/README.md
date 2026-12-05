@@ -1,5 +1,7 @@
 # @xtaskjs/config
 
+> Requires Zod 4.6.6 or newer in the Zod 4 line. Applications upgrading from Zod 3 should migrate their schemas before upgrading this package.
+
 Typed, fail-fast environment configuration for xtaskjs powered by Zod.
 
 ## Installation
