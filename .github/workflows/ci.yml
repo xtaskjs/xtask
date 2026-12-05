@@ -68,6 +68,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Test security audit gate
+        run: node --test scripts/security-audit.test.js
+
+      - name: Security audit
+        run: pnpm run security:audit
+
       - name: Lint
         run: pnpm run lint
 
@@ -125,13 +131,6 @@ jobs:
           const auditJsonFile = process.env.AUDIT_JSON_FILE;
           const sarifFile = process.env.SARIF_FILE;
 
-          const severityLevel = {
-            low: 1,
-            moderate: 2,
-            high: 3,
-            critical: 4,
-          };
-
           const levelFromSeverity = (severity) => {
             if (severity === 'critical' || severity === 'high') {
               return 'error';
@@ -142,19 +141,11 @@ jobs:
             return 'note';
           };
 
-          const raw = fs.readFileSync(auditJsonFile, 'utf8').trim();
-          const jsonStart = raw.indexOf('{');
-          const jsonEnd = raw.lastIndexOf('}');
-          const rawJson = jsonStart >= 0 && jsonEnd > jsonStart ? raw.slice(jsonStart, jsonEnd + 1) : '{}';
-
-          let audit = {};
-          try {
-            audit = rawJson ? JSON.parse(rawJson) : {};
-          } catch (error) {
-            // Keep a valid SARIF even if pnpm emits malformed output.
-            audit = {};
+          const audit = JSON.parse(fs.readFileSync(auditJsonFile, 'utf8'));
+          if (!audit.advisories || typeof audit.advisories !== 'object' || Array.isArray(audit.advisories)) {
+            throw new Error('pnpm audit returned an invalid report');
           }
-          const advisories = Object.values(audit.advisories || {});
+          const advisories = Object.values(audit.advisories);
 
           const rules = advisories.map((advisory) => ({
             id: String(advisory.id || advisory.module_name || advisory.title),
@@ -223,17 +214,11 @@ jobs:
             critical: 0,
           });
 
-          const highCount = advisories.filter((advisory) => {
-            const severity = advisory.severity || 'low';
-            return (severityLevel[severity] || 0) >= severityLevel.high;
-          }).length;
-
           process.stdout.write([
             `low=${countBySeverity.low}`,
             `moderate=${countBySeverity.moderate}`,
             `high=${countBySeverity.high}`,
             `critical=${countBySeverity.critical}`,
-            `highCount=${highCount}`,
           ].join('\n'));
           NODE
           )
@@ -247,18 +232,13 @@ jobs:
             esac
           done <<< "$severity_counts"
 
-          if [[ "$high_count" =~ ^[0-9]+$ ]] && [[ "$high_count" -gt 0 ]]; then
-            audit_failed=1
-          fi
-
           echo "low_count=$low_count" >> "$GITHUB_OUTPUT"
           echo "moderate_count=$moderate_count" >> "$GITHUB_OUTPUT"
           echo "high_count=$high_count" >> "$GITHUB_OUTPUT"
           echo "critical_count=$critical_count" >> "$GITHUB_OUTPUT"
-          echo "audit_failed=${audit_failed:-0}" >> "$GITHUB_OUTPUT"
 
       - name: Security audit summary
-        if: always()
+        if: steps.security_audit.outcome == 'success'
         run: |
           {
             echo "### Security audit summary: ${{ matrix.package }}"
@@ -272,14 +252,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload security report (SARIF)
-        if: always()
+        if: steps.security_audit.outcome == 'success'
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: security-reports/${{ matrix.package }}.sarif
           category: pnpm-audit-${{ matrix.package }}
-
-      - name: Fail if high vulnerabilities were found
-        if: steps.security_audit.outputs.audit_failed == '1'
-        run: |
-          echo "High or critical vulnerabilities were detected in ${{ matrix.package }}."
-          exit 1

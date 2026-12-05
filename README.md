@@ -90,6 +90,15 @@ pnpm run publish:packages -- --bump patch
 
 Use `pnpm run publish:packages:patch` when you want a one-step release that bumps versions and publishes in order.
 
+CI and the publishing workflow install with the pinned pnpm version and a frozen
+lockfile, then run `pnpm run security:audit`. The gate audits production
+dependencies across the workspace, including samples, and blocks releases if
+the audit fails, its report is invalid, or high/critical findings are present.
+No exceptions are currently approved or supported; any future exceptions must
+document an owner and expiration. The per-package CI reports are separate from
+this gate and also include development dependencies. Local release helpers do
+not run the gate automatically.
+
 Additional npm arguments can be passed through with `--`:
 
 ```bash

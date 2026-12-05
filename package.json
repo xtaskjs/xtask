@@ -36,6 +36,7 @@
     "prebuild:manifest": "ts-node -r tsconfig-paths/register packages/core/src/cli-build/prebuild.ts",
     "prebuild:manifest:app": "ts-node -r tsconfig-paths/register -e \"const { prebuildManifest } = require('./packages/core/src/cli-build/prebuild'); prebuildManifest({ srcDir: process.env.APP_SRC || 'src', projectRoot: process.env.APP_ROOT || '.' }).catch(e => { console.error(e); process.exit(1); })\"",
     "release:order": "node ./scripts/run-node-script.js ./scripts/release-packages.js list",
+    "security:audit": "node ./scripts/security-audit.js",
     "version:packages": "node ./scripts/run-node-script.js ./scripts/release-packages.js version",
     "pack:packages": "node ./scripts/run-node-script.js ./scripts/release-packages.js pack",
     "publish:packages": "node ./scripts/run-node-script.js ./scripts/release-packages.js publish",

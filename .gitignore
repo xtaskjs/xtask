@@ -110,3 +110,7 @@ packages/*/*.tgz
 
 # Coverage
 packages/testing/coverage/*
+
+# Audit
+./audit-prod.json
+audit-prod.json
