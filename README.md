@@ -102,6 +102,20 @@ the same audit before changing package versions or contacting npm to publish,
 so both local publishing commands are protected. The audit times out after
 two minutes and blocks on timeout.
 
+### Verify a release without publishing
+
+After the workflow is on the default branch, open **Actions → Publish Packages**
+and select **Run workflow**. Keep **Publish to npm** unchecked. The workflow
+runs the same required audit used for a release but skips the build and
+publishing steps and does not pass them a token. If the audit fails, the
+workflow fails and publishing is skipped. Tag pushes matching `v*` or an
+explicitly enabled manual publish still require a successful audit in that run.
+
+To test failures without publishing, run
+`node --test scripts/security-audit.test.js` from the repository root.
+It uses a simulated registry to verify that a failing audit stops the
+release helper before npm authentication or publishing.
+
 ### Dependency audit exceptions
 
 The source of truth is [`.github/security-audit-exceptions.json`](.github/security-audit-exceptions.json).
