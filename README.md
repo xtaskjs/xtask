@@ -96,8 +96,10 @@ dependencies across the workspace, including samples, and blocks releases if
 the audit fails, its report is invalid, or high/critical findings are present.
 No exceptions are currently approved or supported; any future exceptions must
 document an owner and expiration. The per-package CI reports are separate from
-this gate and also include development dependencies. Local release helpers do
-not run the gate automatically.
+this gate and also include development dependencies. The release helper runs
+the same audit before changing package versions or contacting npm to publish,
+so both local publishing commands are protected. The audit times out after
+two minutes and blocks on timeout.
 
 Additional npm arguments can be passed through with `--`:
 

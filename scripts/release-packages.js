@@ -189,6 +189,19 @@ function getConfiguredPublishToken() {
   return null;
 }
 
+function assertProductionAuditReady() {
+  const result = spawnSync(process.execPath, [path.join(__dirname, "security-audit.js")], {
+    cwd: workspaceRoot,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    throw new Error(`Could not start the production audit: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error("Publishing blocked: the production dependency audit did not pass.");
+  }
+}
+
 function assertPublishAuthReady() {
   const token = getConfiguredPublishToken();
   const whoamiResult = runPackageCapture(["whoami"]);
@@ -328,6 +341,10 @@ function main() {
   if (command === "version") {
     bumpPackageVersions(packages, bump);
     return;
+  }
+
+  if (command === "publish") {
+    assertProductionAuditReady();
   }
 
   if (command === "publish" && bump) {
