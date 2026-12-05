@@ -57,13 +57,22 @@ const adapter = new FastifyAdapter(fastifyApp, {
 });
 ```
 
-For example, `resources/public/app.css` is then available at `/assets/app.css`.
-Native Fastify routes matched before the adapter wildcard take precedence.
-For GET requests at or under a dedicated mount, static assets take precedence
-over xTaskJS controllers; a missing or unavailable asset returns plain
-`404 Not Found` rather than falling through to a controller. Requests outside
-the mount continue to xTaskJS as before. There is no directory listing or
-automatic index. Static responses are streamed by
+For example, `resources/public/app.css` is available at `/assets/app.css`.
+
+### Mount precedence
+
+- A native Fastify route that matches instead of the adapter wildcard wins,
+  even under `/assets`.
+- For `GET` at or below a dedicated mount such as `/assets`, the static
+  handler runs before xTaskJS controllers. A missing, rejected, or unavailable
+  resource returns plain `404 Not Found` without trying a controller.
+- The mount is matched on a path boundary. For example, `/assets-old/app.css`
+  is outside `/assets`. Requests outside the mount and methods other than
+  `GET` are not served by the static handler.
+- With an explicit `/` mount, an existing permitted asset wins, but a miss
+  falls through to normal xTaskJS routing.
+
+There is no directory listing or automatic index. Static responses are streamed by
 [`@fastify/send`](https://github.com/fastify/send). The adapter checks the
 configured root and allows only regular files in that root. Dotfiles,
 symbolic links and directory junctions inside the root are not followed,
@@ -71,11 +80,15 @@ even when they point to other public files. The configured root itself
 cannot be a symbolic link. Rejected paths get the same response as a
 missing asset under the dedicated mount.
 
-**Migrating from implicit static serving:** If your app previously used
-`public/` and URLs such as `/app.css`, declare that directory explicitly and
-prefer moving those URLs to `/assets/app.css`. To preserve old URLs, configure
-`urlPrefix: "/"` explicitly. With that compatibility mount, existing assets
-win, but misses fall through to normal xTaskJS routing and its usual 404.
+### Migrate from implicit static serving
+
+1. Set `staticFiles.publicPath` to the absolute path of your existing public
+   asset directory and set `staticFiles.urlPrefix` to `"/assets"`.
+2. Update templates and asset URLs, for example `/app.css` to
+   `/assets/app.css` and `/app.js` to `/assets/app.js`. Check any proxy or CDN
+   rules that refer to the old URLs. The Fastify samples 03 and 15 use this layout.
+3. If you need to keep the old URLs, use `urlPrefix: "/"` explicitly. If you
+   don't need static serving, omit `staticFiles` or set `enabled: false`.
 
 You can also use the adapter shortcut in `@xtaskjs/core` (without static serving):
 
@@ -85,6 +98,34 @@ await CreateApplication({
   adapterInstance: fastifyApp,
 });
 ```
+
+### Public-asset caching
+
+The built-in static handler does not add `Cache-Control`, `ETag`, or
+`Last-Modified` headers by default. It does not expose a cache policy through
+`staticFiles`. This is not a `no-store` guarantee: a browser or proxy can apply
+its own policy when no explicit directive is present
+([HTTP Caching, RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2.2)).
+
+If you set a cache policy at a reverse proxy or CDN, apply it only to successful
+responses for known public assets under the dedicated mount, not to controllers,
+authenticated responses, or missing assets:
+
+- **Versioned or content-hashed filenames** such as `app.a1b2c3.css`: a long
+  lifetime can be appropriate, for example
+  `Cache-Control: public, max-age=31536000, immutable`. Use a new URL whenever
+  the bytes change ([RFC 8246](https://www.rfc-editor.org/rfc/rfc8246.html)).
+- **URLs reused across deploys** such as `app.css`: use a short lifetime or
+  require revalidation with `Cache-Control: no-cache`. Without a validator,
+  revalidation may require fetching the full file again.
+
+With a sample running on port 3000, inspect the response to a normal GET:
+
+```bash
+curl -sS -D - -o /dev/null http://127.0.0.1:3000/assets/app.css
+```
+
+Check the headers directly and, if applicable, separately through your proxy or CDN.
 
 ## Resources
 - Project site and documentation: [xtaskjs.io](https://xtaskjs.io)
