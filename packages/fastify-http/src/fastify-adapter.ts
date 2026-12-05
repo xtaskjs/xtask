@@ -1,19 +1,19 @@
-import { HttpMethod } from "@xtaskjs/common";
+import { type HttpMethod } from "@xtaskjs/common";
 import {
-  FastifyAdapterOptions,
-  HttpAdapter,
-  HttpRequestHandler,
-  HttpRequestLike,
-  HttpResponseLike,
-  HttpServerOptions,
-  HttpViewResult,
+  type FastifyAdapterOptions,
+  type HttpAdapter,
+  type HttpRequestHandler,
+  type HttpRequestLike,
+  type HttpResponseLike,
+  type HttpServerOptions,
+  type HttpViewResult,
 } from "./types";
-import { access, readFile } from "fs/promises";
+import { constants } from "fs";
+import { open, readFile, realpath } from "fs/promises";
 import path from "path";
 
 const SUPPORTED_METHODS: HttpMethod[] = ["GET", "POST", "PATCH", "DELETE"];
 const DEFAULT_VIEWS_FOLDER = "views";
-const DEFAULT_PUBLIC_FOLDER = "public";
 const DEFAULT_FILE_EXTENSION = ".html";
 
 const appendQueryValue = (
@@ -92,11 +92,22 @@ const createNormalizedRequest = (request: any, path: string, parsedUrl: URL): Ht
   return normalizedRequest;
 };
 
-const withLeadingSlash = (value: string): string => {
-  if (!value) {
-    return "/";
+const isAssetPathWithin = (root: string, candidate: string): boolean => {
+  const relative = path.relative(root, candidate);
+  return relative !== "" && relative !== ".." &&
+    !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative) &&
+    relative.split(path.sep).every((segment) => !segment.startsWith("."));
+};
+
+const assetPathSegments = (suffix: string): string[] | undefined => {
+  try {
+    const segments = suffix.split("/").map(decodeURIComponent);
+    return segments.every((segment) => segment &&
+      !segment.startsWith(".") && !/[. ]$/.test(segment) &&
+      !/[/\\:\x00-\x1f\x7f]/.test(segment)) ? segments : undefined;
+  } catch {
+    return undefined;
   }
-  return value.startsWith("/") ? value : `/${value}`;
 };
 
 const withLeadingDot = (value: string): string => (value.startsWith(".") ? value : `.${value}`);
@@ -138,10 +149,7 @@ export class FastifyAdapter implements HttpAdapter {
     template: string,
     model: Record<string, any>
   ) => Promise<any>;
-  private readonly staticEnabled: boolean;
-  private readonly publicPath: string;
-  private readonly publicPrefix: string;
-  private readonly resolvedPublicPath: string;
+  private readonly staticConfig?: { root: string; mount: string };
   private readonly viewsPath: string;
   private readonly fileExtension: string;
   private readonly resolvedViewsPath: string;
@@ -161,10 +169,18 @@ export class FastifyAdapter implements HttpAdapter {
     this.fileExtension = withLeadingDot(templateEngine?.fileExtension || DEFAULT_FILE_EXTENSION);
     this.resolvedViewsPath = path.resolve(this.viewsPath);
 
-    this.staticEnabled = staticFiles?.enabled !== false;
-    this.publicPath = staticFiles?.publicPath || path.join(process.cwd(), DEFAULT_PUBLIC_FOLDER);
-    this.publicPrefix = withLeadingSlash(staticFiles?.urlPrefix || "/");
-    this.resolvedPublicPath = path.resolve(this.publicPath);
+    if (staticFiles && staticFiles.enabled !== false) {
+      const { publicPath, urlPrefix } = staticFiles;
+      if (typeof publicPath !== "string" || !path.isAbsolute(publicPath) ||
+        path.parse(path.resolve(publicPath)).root === path.resolve(publicPath)) {
+        throw new Error("Fastify staticFiles.publicPath must be an absolute asset directory, not a filesystem root");
+      }
+      if (typeof urlPrefix !== "string" || !/^\/(?:[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*\/?)?$/.test(urlPrefix) ||
+        urlPrefix.split("/").some((segment) => segment === "." || segment === "..")) {
+        throw new Error("Fastify staticFiles.urlPrefix must be an explicit absolute URL mount");
+      }
+      this.staticConfig = { root: path.resolve(publicPath), mount: urlPrefix.replace(/\/$/, "") || "/" };
+    }
 
     this.app = app;
   }
@@ -180,44 +196,51 @@ export class FastifyAdapter implements HttpAdapter {
   }
 
   private async tryServeStatic(request: any, reply: any): Promise<boolean> {
-    if (!this.staticEnabled) {
+    const config = this.staticConfig;
+    if (!config || String(request?.method || "GET").toUpperCase() !== "GET") {
       return false;
     }
 
-    const method = String(request?.method || "GET").toUpperCase();
-    if (method !== "GET") {
+    const pathname = String(request?.url || "/").split(/[?#]/, 1)[0];
+    const { mount } = config;
+    if (mount !== "/" && pathname !== mount && !pathname.startsWith(mount + "/")) {
       return false;
     }
 
-    const rawUrl = String(request?.url || "/");
-    const pathname = new URL(rawUrl, "http://localhost").pathname;
-
-    if (this.publicPrefix !== "/" && !pathname.startsWith(this.publicPrefix)) {
-      return false;
-    }
-
-    const relativePath = this.publicPrefix === "/" ? pathname : pathname.slice(this.publicPrefix.length);
-    if (!relativePath || relativePath === "/") {
-      return false;
-    }
-
-    const decodedRelativePath = decodeURIComponent(relativePath);
-    const staticFilePath = path.resolve(path.join(this.publicPath, decodedRelativePath));
-    if (!staticFilePath.startsWith(this.resolvedPublicPath)) {
-      return false;
-    }
-
-    try {
-      await access(staticFilePath);
-      const content = await readFile(staticFilePath);
-      if (typeof reply.header === "function") {
-        reply.header("content-type", getContentType(staticFilePath));
-      }
-      reply.send(content);
+    const notFound = (): boolean => {
+      if (mount === "/") return false;
+      reply.code(404).send("Not Found");
       return true;
+    };
+
+    const suffix = mount === "/" ? pathname.slice(1) : pathname.slice(mount.length + 1);
+    const segments = pathname.startsWith("/") && assetPathSegments(suffix);
+    if (!segments) return notFound();
+
+    let content: Buffer;
+    let asset: string;
+    try {
+      const root = await realpath(config.root);
+      if (root === path.parse(root).root) return notFound();
+      asset = await realpath(path.join(root, ...segments));
+      if (!isAssetPathWithin(root, asset)) return notFound();
+
+      const file = await open(asset, constants.O_RDONLY | (constants.O_NONBLOCK || 0) | (constants.O_NOFOLLOW || 0));
+      try {
+        if (!(await file.stat()).isFile()) return notFound();
+        content = await file.readFile();
+      } finally {
+        await file.close();
+      }
     } catch {
-      return false;
+      return notFound();
     }
+
+    if (typeof reply.header === "function") {
+      reply.header("content-type", getContentType(asset));
+    }
+    reply.send(content);
+    return true;
   }
 
   private createResponseProxy(reply: any): HttpResponseLike {

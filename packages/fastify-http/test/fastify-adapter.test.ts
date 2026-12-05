@@ -1,5 +1,7 @@
 import { FastifyAdapter } from "../src/fastify-adapter";
-import { view } from "../src/types";
+import { FastifyStaticFilesOptions, HttpRequestHandler, view } from "../src/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fastify from "fastify";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -171,42 +173,103 @@ describe("FastifyAdapter", () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
-  it("should serve static files from public folder", async () => {
-    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "xtaskjs-fastify-public-"));
-    const publicPath = path.join(tempRoot, "public");
-    fs.mkdirSync(publicPath, { recursive: true });
-    fs.writeFileSync(path.join(publicPath, "app.css"), "body { color: red; }", "utf-8");
+  describe("static assets", () => {
+    let tempRoot: string;
+    let publicPath: string;
+    let app: ReturnType<typeof fastify>;
+    const css = "body { color: red; }";
 
-    let routeConfig: any;
-    const app = {
-      route: vi.fn((config) => {
-        routeConfig = config;
-      }),
-      listen: vi.fn(async () => {}),
-      close: vi.fn(async () => {}),
-    };
-
-    const adapter = new FastifyAdapter(app, {
-      staticFiles: {
-        publicPath,
-      },
+    beforeEach(() => {
+      tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "xtaskjs-fastify-public-"));
+      publicPath = path.join(tempRoot, "public");
+      fs.mkdirSync(publicPath);
+      fs.writeFileSync(path.join(publicPath, "app.css"), css, "utf-8");
+      app = fastify();
     });
 
-    const handler = vi.fn(async () => {});
-    adapter.registerRequestHandler(handler);
+    afterEach(async () => {
+      try {
+        await app.close();
+      } finally {
+        fs.rmSync(tempRoot, { recursive: true, force: true });
+      }
+    });
 
-    const request = { method: "GET", url: "/app.css" };
-    const reply = {
-      header: vi.fn().mockReturnThis(),
-      send: vi.fn(),
-      code: vi.fn().mockReturnThis(),
-    };
-    await routeConfig.handler(request, reply);
+    function register(adapter: FastifyAdapter) {
+      const handler = vi.fn<HttpRequestHandler>(async (_method, requestPath, _request, reply) => {
+        reply.send?.(`Controller: ${requestPath}`);
+      });
+      adapter.registerRequestHandler(handler);
+      return handler;
+    }
 
-    expect(reply.header).toHaveBeenCalledWith("content-type", "text/css; charset=utf-8");
-    expect(reply.send).toHaveBeenCalled();
-    expect(handler).not.toHaveBeenCalled();
+    it("does not discover public/ or mount it automatically", async () => {
+      const cwd = vi.spyOn(process, "cwd").mockReturnValue(tempRoot);
+      let adapter: FastifyAdapter;
+      try {
+        adapter = new FastifyAdapter(app);
+      } finally {
+        cwd.mockRestore();
+      }
+      const handler = register(adapter);
+      expect((await app.inject("/app.css")).body).toBe("Controller: /app.css");
+      expect(handler).toHaveBeenCalledOnce();
+    });
 
-    fs.rmSync(tempRoot, { recursive: true, force: true });
+    it("rejects incomplete or invalid opt-in configuration", () => {
+      for (const staticFiles of [
+        {},
+        { enabled: true },
+        { publicPath },
+        { urlPrefix: "/assets" },
+        { publicPath, urlPrefix: "" },
+        { publicPath, urlPrefix: "assets" },
+        { publicPath: "public", urlPrefix: "/assets" },
+        { publicPath: path.parse(publicPath).root, urlPrefix: "/assets" },
+      ]) {
+        expect(() => new FastifyAdapter(app, { staticFiles: staticFiles as FastifyStaticFilesOptions }))
+          .toThrow(/Fastify staticFiles\.(publicPath|urlPrefix)/);
+      }
+    });
+
+    it("serves only the configured mount and uses a consistent 404 for misses", async () => {
+      app.get("/assets/native.css", async () => "Native route");
+      const handler = register(new FastifyAdapter(app, {
+        staticFiles: { publicPath, urlPrefix: "/assets/" },
+      }));
+
+      const asset = await app.inject("/assets/app.css?v=1");
+      expect(asset.statusCode).toBe(200);
+      expect(asset.headers["content-type"]).toBe("text/css; charset=utf-8");
+      expect(asset.body).toBe(css);
+
+      for (const url of ["/assets", "/assets/", "/assets/missing.css"]) {
+        const response = await app.inject(url);
+        expect(response.statusCode).toBe(404);
+        expect(response.body).toBe("Not Found");
+      }
+
+      expect((await app.inject("/assets/native.css")).body).toBe("Native route");
+      expect(handler).not.toHaveBeenCalled();
+      expect((await app.inject("/assets-other/app.css")).body).toBe("Controller: /assets-other/app.css");
+      expect((await app.inject({ method: "POST", url: "/assets/app.css" })).body)
+        .toBe("Controller: /assets/app.css");
+    });
+
+    it("preserves old asset URLs only with an explicit root mount", async () => {
+      const handler = register(new FastifyAdapter(app, {
+        staticFiles: { publicPath, urlPrefix: "/" },
+      }));
+      expect((await app.inject("/app.css")).body).toBe(css);
+      expect(handler).not.toHaveBeenCalled();
+      expect((await app.inject("/health")).body).toBe("Controller: /health");
+    });
+
+    it("honors the explicit disabled configuration", async () => {
+      register(new FastifyAdapter(app, {
+        staticFiles: { enabled: false, publicPath, urlPrefix: "/assets" },
+      }));
+      expect((await app.inject("/assets/app.css")).body).toBe("Controller: /assets/app.css");
+    });
   });
 });

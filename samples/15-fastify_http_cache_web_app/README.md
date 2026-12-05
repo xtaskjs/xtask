@@ -58,7 +58,7 @@ curl -i http://127.0.0.1:3000/preview
 
 ## Notes
 
-- Static assets are served from `public/` by default.
+- This sample explicitly mounts `public/` at `/assets` (for example, `/assets/app.css`).
 - Templates are loaded from `views/` by default.
 - The sample keeps the page content stable so repeated requests make the cache headers easier to inspect.
 ## Manifest Cache

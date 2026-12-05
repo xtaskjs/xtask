@@ -20,7 +20,7 @@ From this folder: `samples/03-fastify_app`.
 
 ## Notes
 
-- Static assets are served from `public/` by default.
+- This sample explicitly mounts `public/` at `/assets` (for example, `/assets/app.css`).
 - Templates are loaded from `views/` by default.
 
 ## Manifest Cache

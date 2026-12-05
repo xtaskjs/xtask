@@ -1,4 +1,4 @@
-import { HttpMethod } from "@xtaskjs/common";
+import { type HttpMethod } from "@xtaskjs/common";
 
 export type HttpAdapterType = "fastify";
 
@@ -77,11 +77,16 @@ export interface FastifyTemplateEngineOptions {
   nativeRender?: (res: HttpResponseLike, template: string, model: Record<string, any>) => Promise<any>;
 }
 
-export interface FastifyStaticFilesOptions {
-  enabled?: boolean;
-  publicPath?: string;
-  urlPrefix?: string;
-}
+/** Static files are disabled unless an asset root and URL mount are supplied. */
+export type FastifyStaticFilesOptions =
+  | { enabled: false; publicPath?: string; urlPrefix?: string }
+  | {
+      enabled?: true;
+      /** Absolute directory containing only intentionally public assets. */
+      publicPath: string;
+      /** Absolute URL mount, for example "/assets". */
+      urlPrefix: string;
+    };
 
 export interface FastifyAdapterOptions {
   templateEngine?: FastifyTemplateEngineOptions;

@@ -1,4 +1,5 @@
 import fastify from "fastify";
+import { resolve } from "node:path";
 import { CreateApplication } from "@xtaskjs/core";
 import { FastifyAdapter } from "@xtaskjs/fastify-http";
 import { ConfigModule } from "@xtaskjs/config";
@@ -32,7 +33,12 @@ async function main() {
     prebuiltManifest: {
       enabled: process.env.NODE_ENV === "production",
     },
-    adapter: new FastifyAdapter(fastifyApp),
+    adapter: new FastifyAdapter(fastifyApp, {
+      staticFiles: {
+        publicPath: resolve(process.cwd(), "public"),
+        urlPrefix: "/assets",
+      },
+    }),
     autoListen: true,
     server: {
       host: "127.0.0.1",
