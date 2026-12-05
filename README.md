@@ -93,13 +93,27 @@ Use `pnpm run publish:packages:patch` when you want a one-step release that bump
 CI and the publishing workflow install with the pinned pnpm version and a frozen
 lockfile, then run `pnpm run security:audit`. The gate audits production
 dependencies across the workspace, including samples, and blocks releases if
-the audit fails, its report is invalid, or high/critical findings are present.
-No exceptions are currently approved or supported; any future exceptions must
-document an owner and expiration. The per-package CI reports are separate from
-this gate and also include development dependencies. The release helper runs
+the audit fails, its report is invalid, or high/critical findings lack an active
+approved exception. The non-blocking per-package CI reports include development
+dependencies and still display findings covered by an approved exception.
+Reporting errors are surfaced separately and do not replace the gate.
+The release helper runs
 the same audit before changing package versions or contacting npm to publish,
 so both local publishing commands are protected. The audit times out after
 two minutes and blocks on timeout.
+
+### Dependency audit exceptions
+
+The source of truth is [`.github/security-audit-exceptions.json`](.github/security-audit-exceptions.json).
+It starts empty. Before adding an exception, get a maintainer's approval
+in a pull request or issue and record the `approval` reference and `reason`.
+Each entry also requires the exact GHSA ID (`advisory`), npm `package`,
+installed `version`, `severity` (`high` or `critical`), an accountable
+`owner` (GitHub user or team), and an `expires` date in `YYYY-MM-DD` format.
+The exception expires at **00:00 UTC on that date**. It does not cover other
+versions, packages, severities or advisories. Invalid policy data or incomplete
+high/critical details block the gate. Remove exceptions when the dependency is
+fixed; do not extend one without a fresh review.
 
 Additional npm arguments can be passed through with `--`:
 

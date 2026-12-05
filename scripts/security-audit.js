@@ -1,7 +1,18 @@
 #!/usr/bin/env node
 
 const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
+const { classifySevereAdvisories, readExceptionPolicy } = require("./security-audit-exceptions");
+
+let exceptions;
+try {
+  const file = path.join(__dirname, "..", ".github", "security-audit-exceptions.json");
+  exceptions = readExceptionPolicy(JSON.parse(fs.readFileSync(file, "utf8")));
+} catch (error) {
+  console.error("Could not read the security audit exception policy:", error.message);
+  process.exit(1);
+}
 
 const auditArgs = ["audit", "--prod", "--audit-level", "high", "--json"];
 const pnpmPath = process.env.npm_execpath;
@@ -50,10 +61,9 @@ if (
   process.exit(1);
 }
 
-const blocked = counts.high > 0 || counts.critical > 0 ||
-  Object.values(audit.advisories).some(
-    (advisory) => advisory.severity === "high" || advisory.severity === "critical"
-  );
+const advisories = Object.values(audit.advisories);
+const decision = classifySevereAdvisories(advisories, counts, exceptions);
+const blocked = decision.inconsistent || decision.blocked.length > 0;
 const hasCountedFindings = severities.some((severity) => counts[severity] > 0);
 const hasAdvisories = Object.keys(audit.advisories).length > 0;
 if (!blocked && hasCountedFindings !== hasAdvisories) {
@@ -67,12 +77,16 @@ const auditFailed = result.signal != null || result.status !== (hasCountedFindin
 
 console.log(`Production audit: ${counts.high} high, ${counts.critical} critical vulnerabilities.`);
 
-if (blocked) {
-  console.error("High or critical vulnerabilities block publishing.");
-  for (const advisory of Object.values(audit.advisories)) {
-    if (advisory.severity === "high" || advisory.severity === "critical") {
-      console.error(`${advisory.severity}: ${advisory.module_name || "dependency"} ${advisory.url || ""}`);
-    }
+if (decision.inconsistent) {
+  console.error("High/critical totals do not match advisory details; publishing is blocked.");
+}
+for (const exception of decision.accepted) {
+  console.log(`Approved exception: ${exception.advisory} ${exception.package}@${exception.version} (owner: ${exception.owner}, expires: ${exception.expires} UTC, approval: ${exception.approval}).`);
+}
+if (decision.blocked.length) {
+  console.error("Unapproved or expired high/critical findings block publishing.");
+  for (const advisory of decision.blocked) {
+    console.error(`${advisory.severity}: ${advisory.module_name || "dependency"} ${advisory.url || ""}`);
   }
 }
 if (auditFailed) {
