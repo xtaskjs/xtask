@@ -44,7 +44,9 @@ async function main() {
     prebuiltManifest: {
       enabled: process.env.NODE_ENV === "production",
     },
-    adapter: new ExpressAdapter(expressApp),
+    adapter: new ExpressAdapter(expressApp, {
+      templateEngine: { views: { home: "home.html", article: "article.html", preview: "preview.html" } },
+    }),
     autoListen: true,
     server: {
       host: "127.0.0.1",

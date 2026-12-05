@@ -17,7 +17,9 @@ import { CreateApplication, view } from "@xtaskjs/core";
 
 const expressApp = express();
 const application = await CreateApplication({
-  adapter: new ExpressAdapter(expressApp),
+  adapter: new ExpressAdapter(expressApp, {
+    templateEngine: { views: { home: "home.html" } },
+  }),
 });
 
 await application.listen({ port: 3000 });
@@ -41,6 +43,7 @@ const adapter = new ExpressAdapter(expressApp, {
   templateEngine: {
     viewsPath: path.join(process.cwd(), "resources/views"),
     fileExtension: ".html",
+    views: { home: "home.html" },
   },
   staticFiles: {
     publicPath: path.join(process.cwd(), "resources/public"),
@@ -65,7 +68,7 @@ const adapter = new ExpressAdapter(expressApp, {
 });
 ```
 
-You can also use the adapter shortcut in `@xtaskjs/core`:
+For applications that do not use built-in file views, you can also use the adapter shortcut in `@xtaskjs/core`:
 
 ```typescript
 await CreateApplication({
@@ -73,6 +76,24 @@ await CreateApplication({
   adapterInstance: expressApp,
 });
 ```
+
+## Built-in HTML views
+
+Register each view once in `templateEngine.views`, for example
+`{ home: "home.html", article: "blog/article.html" }`. Controllers continue to use
+`view("home", model)`; the built-in renderer no longer treats view identifiers
+as filenames. Registered filenames must resolve inside `viewsPath`. Only put
+trusted, application-authored templates in that directory.
+
+`{{value}}` and nested model keys are escaped in HTML text and supported quoted
+attributes. Quoted anchor `href` placeholders must occupy the whole attribute
+and take a root-relative URL. Script, style, unquoted attributes, HTML
+structure, and other unsupported interpolation contexts are rejected. There is
+no raw HTML interpolation in the built-in renderer.
+
+Configured custom render callbacks and native engines keep receiving their
+original template identifiers and model values. They are responsible for
+choosing trusted templates and applying escaping appropriate to their contexts.
 
 ## Resources
 - Project site and documentation: [xtaskjs.io](https://xtaskjs.io)

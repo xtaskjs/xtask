@@ -45,6 +45,7 @@ async function main() {
       enabled: process.env.NODE_ENV === "production",
     },
     adapter: new FastifyAdapter(fastifyApp, {
+      templateEngine: { views: { home: "home.html", article: "article.html", preview: "preview.html" } },
       staticFiles: {
         publicPath: resolve(process.cwd(), "public"),
         urlPrefix: "/assets",

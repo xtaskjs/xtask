@@ -44,7 +44,8 @@
   "license": "MIT",
   "dependencies": {
     "@fastify/send": "^4.2.1",
-    "@xtaskjs/common": "workspace:^"
+    "@xtaskjs/common": "workspace:^",
+    "parse5": "^7.3.0"
   },
   "peerDependencies": {
     "fastify": "^5.12.2",

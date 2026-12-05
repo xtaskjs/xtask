@@ -1,4 +1,4 @@
-import { HttpMethod } from "@xtaskjs/common";
+import { type HttpMethod } from "@xtaskjs/common";
 
 export type HttpAdapterType = "express";
 
@@ -66,6 +66,8 @@ export const view = (
 
 export interface ExpressTemplateEngineOptions {
   viewsPath?: string;
+  /** Explicit view ID to template filename map for the built-in HTML renderer. */
+  views?: Readonly<Record<string, string>>;
   fileExtension?: string;
   viewEngine?: string;
   extension?: string;

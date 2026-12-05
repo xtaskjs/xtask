@@ -43,7 +43,8 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@xtaskjs/common": "workspace:^"
+    "@xtaskjs/common": "workspace:^",
+    "parse5": "^7.3.0"
   },
   "peerDependencies": {
     "express": "^4.18.0 || ^5.3.0",
@@ -59,12 +60,12 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.3",
+    "@vitest/coverage-v8": "^4.1.7",
     "nodemon": "^3.1.10",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.9.2",
-    "vitest": "^4.1.7",
-    "@vitest/coverage-v8": "^4.1.7"
+    "vitest": "^4.1.7"
   },
   "module": "dist/esm/index.js"
 }

@@ -19,7 +19,9 @@ import { FastifyAdapter } from "@xtaskjs/fastify-http";
 
 const fastifyApp = fastify();
 const app = await CreateApplication({
-  adapter: new FastifyAdapter(fastifyApp),
+  adapter: new FastifyAdapter(fastifyApp, {
+    templateEngine: { views: { home: "home.html" } },
+  }),
 });
 
 await app.listen({ port: 3000 });
@@ -49,6 +51,7 @@ const adapter = new FastifyAdapter(fastifyApp, {
   templateEngine: {
     viewsPath: path.join(process.cwd(), "resources/views"),
     fileExtension: ".html",
+    views: { home: "home.html" },
   },
   staticFiles: {
     publicPath: path.join(process.cwd(), "resources/public"),
@@ -90,7 +93,7 @@ missing asset under the dedicated mount.
 3. If you need to keep the old URLs, use `urlPrefix: "/"` explicitly. If you
    don't need static serving, omit `staticFiles` or set `enabled: false`.
 
-You can also use the adapter shortcut in `@xtaskjs/core` (without static serving):
+You can also use the adapter shortcut in `@xtaskjs/core` (without static serving or built-in file views):
 
 ```typescript
 await CreateApplication({
@@ -126,6 +129,24 @@ curl -sS -D - -o /dev/null http://127.0.0.1:3000/assets/app.css
 ```
 
 Check the headers directly and, if applicable, separately through your proxy or CDN.
+
+## Built-in HTML views
+
+Register each view once in `templateEngine.views`, for example
+`{ home: "home.html", article: "blog/article.html" }`. Controllers continue to use
+`view("home", model)`; the built-in renderer no longer treats view identifiers
+as filenames. Registered filenames must resolve inside `viewsPath`. Only put
+trusted, application-authored templates in that directory.
+
+`{{value}}` and nested model keys are escaped in HTML text and supported quoted
+attributes. Quoted anchor `href` placeholders must occupy the whole attribute
+and take a root-relative URL. Script, style, unquoted attributes, HTML
+structure, and other unsupported interpolation contexts are rejected. There is
+no raw HTML interpolation in the built-in renderer.
+
+Configured custom render callbacks and native engines keep receiving their
+original template identifiers and model values. They are responsible for
+choosing trusted templates and applying escaping appropriate to their contexts.
 
 ## Resources
 - Project site and documentation: [xtaskjs.io](https://xtaskjs.io)

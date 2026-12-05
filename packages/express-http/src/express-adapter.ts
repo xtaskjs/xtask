@@ -8,7 +8,7 @@ import {
   type HttpServerOptions,
   type HttpViewResult,
 } from "./types";
-import { readFile } from "fs/promises";
+import { createFileViewRenderer } from "./file-views";
 import path from "path";
 
 const SUPPORTED_METHODS: HttpMethod[] = ["GET", "POST", "PATCH", "DELETE"];
@@ -92,13 +92,6 @@ const createNormalizedRequest = (req: any, path: string, parsedUrl: URL): HttpRe
   return normalizedRequest;
 };
 
-const interpolateTemplate = (template: string, model: Record<string, any>): string => {
-  return template.replace(/{{\s*([\w.]+)\s*}}/g, (_match, key: string) => {
-    const value = key.split(".").reduce<any>((acc, segment) => acc?.[segment], model);
-    return value === undefined || value === null ? "" : String(value);
-  });
-};
-
 const withLeadingDot = (value: string): string => (value.startsWith(".") ? value : `.${value}`);
 
 const isExpressNativeApp = (app: any): boolean => {
@@ -117,7 +110,7 @@ export class ExpressAdapter implements HttpAdapter {
   public readonly type = "express" as const;
   private readonly app: any;
   private readonly viewsPath: string;
-  private readonly fileExtension: string;
+  private readonly renderFileView: ReturnType<typeof createFileViewRenderer>;
   private readonly templateRenderer?: (
     template: string,
     model: Record<string, any>,
@@ -147,7 +140,9 @@ export class ExpressAdapter implements HttpAdapter {
     }
 
     this.viewsPath = templateEngine?.viewsPath || path.join(process.cwd(), DEFAULT_VIEWS_FOLDER);
-    this.fileExtension = withLeadingDot(templateEngine?.fileExtension || DEFAULT_FILE_EXTENSION);
+    this.renderFileView = createFileViewRenderer(
+      this.viewsPath, withLeadingDot(templateEngine?.fileExtension || DEFAULT_FILE_EXTENSION), templateEngine?.views
+    );
     if (typeof app.set === "function") {
       app.set("views", this.viewsPath);
     }
@@ -179,13 +174,6 @@ export class ExpressAdapter implements HttpAdapter {
     this.templateRenderer = templateEngine?.render;
     this.hasNativeViewEngine = Boolean(templateEngine?.viewEngine || templateEngine?.engine);
     this.app = app;
-  }
-
-  private async renderFileTemplate(template: string, model: Record<string, any>): Promise<string> {
-    const fullTemplateName = path.extname(template) ? template : `${template}${this.fileExtension}`;
-    const templatePath = path.join(this.viewsPath, fullTemplateName);
-    const templateFile = await readFile(templatePath, "utf-8");
-    return interpolateTemplate(templateFile, model);
   }
 
   registerRequestHandler(handler: HttpRequestHandler): void {
@@ -261,7 +249,7 @@ export class ExpressAdapter implements HttpAdapter {
       return;
     }
 
-    const html = await this.renderFileTemplate(payload.template, payload.model || {});
+    const html = await this.renderFileView(payload.template, payload.model || {});
     if (typeof res.send === "function") {
       res.send(html);
       return;

@@ -8,9 +8,10 @@ import {
   type HttpServerOptions,
   type HttpViewResult,
 } from "./types";
+import { createFileViewRenderer } from "./file-views";
 import send from "@fastify/send";
 import { lstatSync, realpathSync } from "node:fs";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import path from "path";
 
 const SUPPORTED_METHODS: HttpMethod[] = ["GET", "POST", "PATCH", "DELETE"];
@@ -113,13 +114,6 @@ const assetPathSegments = (suffix: string): string[] | undefined => {
 
 const withLeadingDot = (value: string): string => (value.startsWith(".") ? value : `.${value}`);
 
-const interpolateTemplate = (template: string, model: Record<string, any>): string => {
-  return template.replace(/{{\s*([\w.]+)\s*}}/g, (_match, key: string) => {
-    const value = key.split(".").reduce<any>((acc, segment) => acc?.[segment], model);
-    return value === undefined || value === null ? "" : String(value);
-  });
-};
-
 export class FastifyAdapter implements HttpAdapter {
   public readonly type = "fastify" as const;
   private readonly app: any;
@@ -140,9 +134,7 @@ export class FastifyAdapter implements HttpAdapter {
     inode: number;
     mount: string;
   };
-  private readonly viewsPath: string;
-  private readonly fileExtension: string;
-  private readonly resolvedViewsPath: string;
+  private readonly renderFileView: ReturnType<typeof createFileViewRenderer>;
 
   constructor(app: any, options?: FastifyAdapterOptions) {
     if (!app || typeof app.route !== "function" || typeof app.listen !== "function") {
@@ -155,9 +147,10 @@ export class FastifyAdapter implements HttpAdapter {
     this.templateRenderer = templateEngine?.render;
     this.nativeTemplateRenderer = templateEngine?.nativeRender;
 
-    this.viewsPath = templateEngine?.viewsPath || path.join(process.cwd(), DEFAULT_VIEWS_FOLDER);
-    this.fileExtension = withLeadingDot(templateEngine?.fileExtension || DEFAULT_FILE_EXTENSION);
-    this.resolvedViewsPath = path.resolve(this.viewsPath);
+    const viewsPath = templateEngine?.viewsPath || path.join(process.cwd(), DEFAULT_VIEWS_FOLDER);
+    this.renderFileView = createFileViewRenderer(
+      viewsPath, withLeadingDot(templateEngine?.fileExtension || DEFAULT_FILE_EXTENSION), templateEngine?.views
+    );
 
     if (staticFiles && staticFiles.enabled !== false) {
       const { publicPath, urlPrefix } = staticFiles;
@@ -189,16 +182,6 @@ export class FastifyAdapter implements HttpAdapter {
     }
 
     this.app = app;
-  }
-
-  private async renderFileTemplate(template: string, model: Record<string, any>): Promise<string> {
-    const fullTemplateName = path.extname(template) ? template : `${template}${this.fileExtension}`;
-    const templatePath = path.resolve(path.join(this.viewsPath, fullTemplateName));
-    if (!templatePath.startsWith(this.resolvedViewsPath)) {
-      throw new Error("Template path is outside configured views directory");
-    }
-    const templateFile = await readFile(templatePath, "utf-8");
-    return interpolateTemplate(templateFile, model);
   }
 
   private async tryServeStatic(request: any, reply: any): Promise<boolean> {
@@ -399,7 +382,7 @@ export class FastifyAdapter implements HttpAdapter {
       return;
     }
 
-    const html = await this.renderFileTemplate(payload.template, payload.model || {});
+    const html = await this.renderFileView(payload.template, payload.model || {});
     if (typeof res.header === "function") {
       res.header("content-type", "text/html; charset=utf-8");
     }

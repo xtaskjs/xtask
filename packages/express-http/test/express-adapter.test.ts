@@ -214,11 +214,14 @@ describe("ExpressAdapter", () => {
     expect(app.use).toHaveBeenCalled();
   });
 
-  it("should render templates from views folder by default", async () => {
+  it("should render registered file views and escape model values", async () => {
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "xtaskjs-express-view-"));
     const viewsPath = path.join(tempRoot, "views");
     fs.mkdirSync(viewsPath, { recursive: true });
     fs.writeFileSync(path.join(viewsPath, "home.html"), "<h1>{{title}}</h1>", "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "unlisted.html"), "<p>Not registered</p>", "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "links.html"), '<a href="{{next}}">Next</a>', "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "unsupported.html"), '<style>{{theme}}</style>', "utf-8");
 
     const app = {
       use: vi.fn(),
@@ -229,6 +232,7 @@ describe("ExpressAdapter", () => {
     const adapter = new ExpressAdapter(app, {
       templateEngine: {
         viewsPath,
+        views: { home: "home.html", links: "links.html", unsupported: "unsupported.html" },
       },
       staticFiles: {
         enabled: false,
@@ -236,9 +240,16 @@ describe("ExpressAdapter", () => {
     });
     const res = { send: vi.fn() } as any;
 
-    await adapter.renderView!({}, res, view("home", { title: "From File" }));
+    await adapter.renderView!({}, res, view("home", { title: 'R&D <Acme> "team"' }));
+    await expect(adapter.renderView!({}, res, view("unlisted"))).rejects.toThrow("not registered");
+    await expect(adapter.renderView!({}, res, view("unsupported", { theme: "blue" })))
+      .rejects.toThrow("unsupported HTML context");
+    await expect(adapter.renderView!({}, res, view("links", { next: "https://example.com/" })))
+      .rejects.toThrow("root-relative");
+    await adapter.renderView!({}, res, view("links", { next: "/next?a=1&b=2" }));
 
-    expect(res.send).toHaveBeenCalledWith("<h1>From File</h1>");
+    expect(res.send).toHaveBeenCalledWith("<h1>R&amp;D &lt;Acme&gt; &quot;team&quot;</h1>");
+    expect(res.send).toHaveBeenCalledWith('<a href="/next?a=1&amp;b=2">Next</a>');
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 });

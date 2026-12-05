@@ -68,6 +68,8 @@ export interface HttpAdapter {
 
 export interface FastifyTemplateEngineOptions {
   viewsPath?: string;
+  /** Explicit view ID to template filename map for the built-in HTML renderer. */
+  views?: Readonly<Record<string, string>>;
   fileExtension?: string;
   render?: (
     template: string,

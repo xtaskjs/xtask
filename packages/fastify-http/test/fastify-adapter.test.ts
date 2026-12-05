@@ -141,11 +141,14 @@ describe("FastifyAdapter", () => {
     expect(reply.send).toHaveBeenCalledWith("<h1>Fastify</h1>");
   });
 
-  it("should render templates from views folder by default", async () => {
+  it("should render registered file views and escape model values", async () => {
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "xtaskjs-fastify-view-"));
     const viewsPath = path.join(tempRoot, "views");
     fs.mkdirSync(viewsPath, { recursive: true });
     fs.writeFileSync(path.join(viewsPath, "home.html"), "<h1>{{title}}</h1>", "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "unlisted.html"), "<p>Not registered</p>", "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "links.html"), '<a href="{{next}}">Next</a>', "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "unsupported.html"), '<style>{{theme}}</style>', "utf-8");
 
     const app = {
       route: vi.fn(),
@@ -156,6 +159,7 @@ describe("FastifyAdapter", () => {
     const adapter = new FastifyAdapter(app, {
       templateEngine: {
         viewsPath,
+        views: { home: "home.html", links: "links.html", unsupported: "unsupported.html" },
       },
       staticFiles: {
         enabled: false,
@@ -167,9 +171,16 @@ describe("FastifyAdapter", () => {
       send: vi.fn(),
     } as any;
 
-    await adapter.renderView!({}, reply, view("home", { title: "From File" }));
+    await adapter.renderView!({}, reply, view("home", { title: 'R&D <Acme> "team"' }));
+    await expect(adapter.renderView!({}, reply, view("unlisted"))).rejects.toThrow("not registered");
+    await expect(adapter.renderView!({}, reply, view("unsupported", { theme: "blue" })))
+      .rejects.toThrow("unsupported HTML context");
+    await expect(adapter.renderView!({}, reply, view("links", { next: "https://example.com/" })))
+      .rejects.toThrow("root-relative");
+    await adapter.renderView!({}, reply, view("links", { next: "/next?a=1&b=2" }));
 
-    expect(reply.send).toHaveBeenCalledWith("<h1>From File</h1>");
+    expect(reply.send).toHaveBeenCalledWith("<h1>R&amp;D &lt;Acme&gt; &quot;team&quot;</h1>");
+    expect(reply.send).toHaveBeenCalledWith('<a href="/next?a=1&amp;b=2">Next</a>');
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
