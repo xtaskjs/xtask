@@ -37,8 +37,10 @@ By default, `FastifyAdapter` uses:
 
 Static file serving is disabled by default in every environment. To enable it,
 supply both an absolute `publicPath` and an explicit `urlPrefix`. Use a
-dedicated assets directory containing only public files, and keep it read-only
-to the application and to users who can upload files.
+dedicated assets directory containing only public files. It must exist when
+the adapter starts. Keep the directory and its parents writable only by trusted
+deployment processes; do not serve from a directory used for uploads. Restart
+the adapter if your deployment replaces the asset directory itself.
 
 ```typescript
 import path from "path";
@@ -61,7 +63,13 @@ For GET requests at or under a dedicated mount, static assets take precedence
 over xTaskJS controllers; a missing or unavailable asset returns plain
 `404 Not Found` rather than falling through to a controller. Requests outside
 the mount continue to xTaskJS as before. There is no directory listing or
-automatic index, and dotfiles and files outside the asset root are not served.
+automatic index. Static responses are streamed by
+[`@fastify/send`](https://github.com/fastify/send). The adapter checks the
+configured root and allows only regular files in that root. Dotfiles,
+symbolic links and directory junctions inside the root are not followed,
+even when they point to other public files. The configured root itself
+cannot be a symbolic link. Rejected paths get the same response as a
+missing asset under the dedicated mount.
 
 **Migrating from implicit static serving:** If your app previously used
 `public/` and URLs such as `/app.css`, declare that directory explicitly and

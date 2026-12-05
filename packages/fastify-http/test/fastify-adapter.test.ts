@@ -256,6 +256,37 @@ describe("FastifyAdapter", () => {
         .toBe("Controller: /assets/app.css");
     });
 
+    it("rejects a symbolic link as the configured asset root", () => {
+      const alias = path.join(tempRoot, "public-alias");
+      fs.symlinkSync(publicPath, alias, process.platform === "win32" ? "junction" : "dir");
+      expect(() => new FastifyAdapter(app, {
+        staticFiles: { publicPath: alias, urlPrefix: "/assets" },
+      })).toThrow(/existing directory, not a symbolic link/);
+    });
+
+    it("does not follow a linked directory even if its target is another public folder", async () => {
+      const nested = path.join(publicPath, "styles");
+      fs.mkdirSync(nested);
+      fs.writeFileSync(path.join(nested, "nested.css"), css, "utf-8");
+      fs.symlinkSync(nested, path.join(publicPath, "styles-alias"), process.platform === "win32" ? "junction" : "dir");
+
+      register(new FastifyAdapter(app, { staticFiles: { publicPath, urlPrefix: "/assets" } }));
+      expect((await app.inject("/assets/styles/nested.css")).body).toBe(css);
+      const response = await app.inject("/assets/styles-alias/nested.css");
+      expect(response.statusCode).toBe(404);
+      expect(response.body).toBe("Not Found");
+    });
+
+    it("does not serve assets from a replacement root until reconfigured", async () => {
+      register(new FastifyAdapter(app, { staticFiles: { publicPath, urlPrefix: "/assets" } }));
+      fs.renameSync(publicPath, path.join(tempRoot, "old-public"));
+      fs.mkdirSync(publicPath);
+      fs.writeFileSync(path.join(publicPath, "app.css"), css, "utf-8");
+      const response = await app.inject("/assets/app.css");
+      expect(response.statusCode).toBe(404);
+      expect(response.body).toBe("Not Found");
+    });
+
     it("preserves old asset URLs only with an explicit root mount", async () => {
       const handler = register(new FastifyAdapter(app, {
         staticFiles: { publicPath, urlPrefix: "/" },

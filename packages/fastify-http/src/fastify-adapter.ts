@@ -8,8 +8,9 @@ import {
   type HttpServerOptions,
   type HttpViewResult,
 } from "./types";
-import { constants } from "fs";
-import { open, readFile, realpath } from "fs/promises";
+import send from "@fastify/send";
+import { lstatSync, realpathSync } from "node:fs";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "path";
 
 const SUPPORTED_METHODS: HttpMethod[] = ["GET", "POST", "PATCH", "DELETE"];
@@ -119,23 +120,6 @@ const interpolateTemplate = (template: string, model: Record<string, any>): stri
   });
 };
 
-const getContentType = (filePath: string): string => {
-  const extension = path.extname(filePath).toLowerCase();
-  const contentTypes: Record<string, string> = {
-    ".css": "text/css; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".html": "text/html; charset=utf-8",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".svg": "image/svg+xml",
-    ".ico": "image/x-icon",
-    ".webp": "image/webp",
-  };
-  return contentTypes[extension] || "application/octet-stream";
-};
-
 export class FastifyAdapter implements HttpAdapter {
   public readonly type = "fastify" as const;
   private readonly app: any;
@@ -149,7 +133,13 @@ export class FastifyAdapter implements HttpAdapter {
     template: string,
     model: Record<string, any>
   ) => Promise<any>;
-  private readonly staticConfig?: { root: string; mount: string };
+  private readonly staticConfig?: {
+    configuredRoot: string;
+    root: string;
+    device: number;
+    inode: number;
+    mount: string;
+  };
   private readonly viewsPath: string;
   private readonly fileExtension: string;
   private readonly resolvedViewsPath: string;
@@ -179,7 +169,23 @@ export class FastifyAdapter implements HttpAdapter {
         urlPrefix.split("/").some((segment) => segment === "." || segment === "..")) {
         throw new Error("Fastify staticFiles.urlPrefix must be an explicit absolute URL mount");
       }
-      this.staticConfig = { root: path.resolve(publicPath), mount: urlPrefix.replace(/\/$/, "") || "/" };
+      const configuredRoot = path.resolve(publicPath);
+      try {
+        const directory = lstatSync(configuredRoot);
+        const root = realpathSync(configuredRoot);
+        if (!directory.isDirectory() || root === path.parse(root).root) {
+          throw new Error("not a dedicated directory");
+        }
+        this.staticConfig = {
+          configuredRoot,
+          root,
+          device: directory.dev,
+          inode: directory.ino,
+          mount: urlPrefix.replace(/\/$/, "") || "/",
+        };
+      } catch {
+        throw new Error("Fastify staticFiles.publicPath must be an existing directory, not a symbolic link");
+      }
     }
 
     this.app = app;
@@ -217,29 +223,56 @@ export class FastifyAdapter implements HttpAdapter {
     const segments = pathname.startsWith("/") && assetPathSegments(suffix);
     if (!segments) return notFound();
 
-    let content: Buffer;
-    let asset: string;
+    let result: Awaited<ReturnType<typeof send>>;
     try {
-      const root = await realpath(config.root);
-      if (root === path.parse(root).root) return notFound();
-      asset = await realpath(path.join(root, ...segments));
-      if (!isAssetPathWithin(root, asset)) return notFound();
-
-      const file = await open(asset, constants.O_RDONLY | (constants.O_NONBLOCK || 0) | (constants.O_NOFOLLOW || 0));
-      try {
-        if (!(await file.stat()).isFile()) return notFound();
-        content = await file.readFile();
-      } finally {
-        await file.close();
+      const directory = await lstat(config.configuredRoot);
+      if (!directory.isDirectory() || directory.dev !== config.device || directory.ino !== config.inode ||
+        path.relative(config.root, await realpath(config.configuredRoot)) !== "") {
+        return notFound();
       }
+
+      result = await send(request.raw, segments.map(encodeURIComponent).join("/"), {
+        root: config.root,
+        dotfiles: "ignore",
+        index: false,
+        extensions: false,
+        acceptRanges: false,
+        cacheControl: false,
+        etag: false,
+        lastModified: false,
+        onFile: async (selected, stat) => {
+          let current = config.root;
+          for (const [index, segment] of segments.entries()) {
+            current = path.join(current, segment);
+            const entry = await lstat(current);
+            const isLast = index === segments.length - 1;
+            if (isLast
+              ? !entry.isFile() || entry.dev !== stat.dev || entry.ino !== stat.ino
+              : !entry.isDirectory()) {
+              throw new Error("Asset is not a regular file below the configured root");
+            }
+          }
+          if (path.relative(current, selected) !== "" ||
+            path.relative(current, await realpath(current)) !== "" ||
+            !isAssetPathWithin(config.root, current)) {
+            throw new Error("Asset is outside the configured root");
+          }
+        },
+      });
     } catch {
       return notFound();
     }
 
-    if (typeof reply.header === "function") {
-      reply.header("content-type", getContentType(asset));
+    if (result.type !== "file") {
+      result.stream.destroy();
+      return notFound();
     }
-    reply.send(content);
+
+    reply.code(result.statusCode);
+    for (const [name, value] of Object.entries(result.headers)) {
+      reply.header(name, value);
+    }
+    reply.send(result.stream);
     return true;
   }
 
@@ -297,7 +330,7 @@ export class FastifyAdapter implements HttpAdapter {
       url: "*",
       handler: async (request: any, reply: any) => {
         if (await this.tryServeStatic(request, reply)) {
-          return;
+          return reply;
         }
 
         const method = (request.method || "GET").toUpperCase() as HttpMethod;
