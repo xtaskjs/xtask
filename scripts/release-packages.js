@@ -3,11 +3,12 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { selectUnpublished } = require("./npm-release-selection");
 
 const workspaceRoot = path.resolve(__dirname, "..");
 const packagesRoot = path.join(workspaceRoot, "packages");
 const xtaskScope = "@xtaskjs/";
-const supportedCommands = new Set(["list", "pack", "pack-release", "publish", "version"]);
+const supportedCommands = new Set(["list", "pack", "plan-release", "pack-release", "publish", "version"]);
 const supportedVersionBumps = new Set(["patch", "minor", "major"]);
 
 function readJson(filePath) {
@@ -346,9 +347,21 @@ function packRelease(packages, extraArgs, bump) {
   }
 }
 
-function main() {
+async function main() {
   const { command, extraArgs, bump } = parseArguments(process.argv.slice(2));
   const packages = sortPackages(collectWorkspacePackages());
+
+  if (command === "plan-release" || command === "pack-release") {
+    if (bump || extraArgs.length !== (command === "pack-release" ? 1 : 0)) {
+      throw new Error("Usage: plan-release or pack-release <new-directory>.");
+    }
+    const { pending, published } = await selectUnpublished(packages);
+    for (const pkg of published) console.log("Skip: " + pkg.name + "@" + pkg.manifest.version + " already on npm");
+    for (const pkg of pending) console.log("Pending: " + pkg.name + "@" + pkg.manifest.version);
+    console.log("npm release plan: " + pending.length + " pending, " + published.length + " already published.");
+    if (command === "pack-release" && pending.length) packRelease(pending, extraArgs, bump);
+    return;
+  }
 
   printOrder(packages);
 
@@ -358,11 +371,6 @@ function main() {
 
   if (command === "version") {
     bumpPackageVersions(packages, bump);
-    return;
-  }
-
-  if (command === "pack-release") {
-    packRelease(packages, extraArgs, bump);
     return;
   }
 
@@ -387,9 +395,7 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error) => {
   console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-}
+  process.exitCode = 1;
+});

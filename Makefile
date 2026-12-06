@@ -15,7 +15,7 @@ export OUT ?= release-notes.md
 export CONFIRM ?=
 
 .PHONY: help install lint lint-fix test test-samples test-watch coverage test-tools build \
-	audit check pack version-plan version-bump release-order release-notes publish-check publish release release-draft
+	audit check pack version-plan version-bump release-order release-notes publish-plan publish-check publish release release-draft
 
 help: ## Show commands and their options (the default).
 	@printf '\n%s\n\n' 'xTaskJS | Run from the workspace root with Node.js 22 and pinned pnpm.'
@@ -58,7 +58,7 @@ coverage: ## Run workspace tests with coverage.
 
 test-tools: ## Test the audit gate and release helpers.
 	@printf '%s\n' '==> Testing audit and release tools'
-	@node --test scripts/security-audit.test.js scripts/release-notes.test.js scripts/version-changed-packages.test.js
+	@node --test scripts/security-audit.test.js scripts/release-notes.test.js scripts/version-changed-packages.test.js scripts/npm-release-selection.test.js
 
 build: ## Build the workspace packages.
 	@printf '%s\n' '==> Building workspace packages'
@@ -118,13 +118,16 @@ release-notes: ## Write package versions and changes to OUT (default: release-no
 	mv -f -- "$$tmp" "$$OUT"; \
 	printf '==> Wrote %s (no upload)\n' "$$OUT"
 
+publish-plan: ## Show exactly which workspace versions are missing on public npm.
+	@node scripts/release-packages.js plan-release
+
 publish-check: ## Dispatch the npm workflow with publish=false for current GitHub main.
 	@set -eu; sha=$$(git rev-parse --verify HEAD); \
 	$(require_remote_main) \
 	printf '==> Dispatching npm verification for main (%s); no packages will publish\n' "$$sha"; \
 	gh workflow run publish.yml --repo xtaskjs/xtask --ref main -f publish=false
 
-publish: ## Dispatch real npm publication of the batch; CONFIRM must equal HEAD's full SHA.
+publish: ## Dispatch publication of pending npm versions; CONFIRM must equal HEAD's full SHA.
 	@set -eu; sha=$$(git rev-parse --verify HEAD); \
 	[ "$$CONFIRM" = "$$sha" ] || { printf 'Blocked. To publish commit %s, pass CONFIRM=%s.\n' "$$sha" "$$sha" >&2; exit 1; }; \
 	$(require_remote_main) \

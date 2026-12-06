@@ -102,12 +102,13 @@ version. To override them, use `FROM` and `VERSION` (or `PREVIOUS_VERSION`).
 Notes reflect **committed** package versions at `HEAD`. The output is written
 to `release-notes.md` (override with `OUT`); a successful run replaces it.
 
+- `make publish-plan` compares exact workspace versions with public npm without uploading anything.
 - `make publish-check` runs the GitHub workflow with publishing turned off
   (frozen install, audit, build, and packing; no OIDC publish job).
 - `make publish CONFIRM=<full-commit-SHA>` requests the **real npm batch** via
   the existing workflow and its audit gate. Copy the full SHA from
-  `git rev-parse HEAD`. Prepare unpublished versions for the entire batch and
-  configure npm Trusted Publishing first. The command checks that local
+  `git rev-parse HEAD`. Only exact versions absent from npm are selected.
+  Configure npm Trusted Publishing for the selected packages first. The command checks that local
   `HEAD` matches GitHub's `main`; keep `main` unchanged during dispatch and
   confirm the SHA and outcome in Actions. This does not bump versions.
 - `make release CONFIRM=draft FROM="$previous_commit" VERSION=2.0.0` creates
@@ -147,9 +148,10 @@ authentication; it is not used by GitHub Actions.
 
 - Decide the version bump for each affected package using SemVer; do not
   treat breaking changes as patches. An existing npm name/version cannot
-  be reused. For the current all-packages workflow, every package it
-  attempts must have a new, available version. Do not select this workflow
-  for a subset without adapting it first.
+  be reused. The workflow skips exact versions already available on npm.
+  Run `make publish-plan` to review the pending packages. The workflow uses
+  stable versions of existing public packages. New packages need their
+  initial registration separately.
 - Check dependency order with `pnpm run release:order`. If every package
   really needs the same kind of bump, the helper can prepare it without
   publishing: `node ./scripts/release-packages.js version patch` (replace
@@ -209,9 +211,9 @@ prepared locally is left alone. Applying edits only the selected
 bump unchanged dependents, commit, tag, or publish. Review dependent
 packages separately when changing a public contract.
 
-The version commands do not make npm publishing selective: the existing
-`make publish` still publishes a batch of all publishable packages.
-Do not use it to release just the subset from this plan.
+Use `make publish-plan` after reviewing the version edits to confirm which
+exact versions the workflow will select. Commit the intended manifests
+before running the GitHub workflow.
 
 ### 3. Publish through GitHub Actions
 
@@ -234,9 +236,9 @@ Do not use it to release just the subset from this plan.
    ```
 
    Replace `<released-version>` with your release version. If publishing
-   stops partway through, do **not** blindly rerun the batch: first check
-   which exact versions already reached npm and reconcile the remaining
-   releases. The current helper does not resume a partial batch.
+   stops partway through, correct the cause and run `make publish-plan`;
+   a fresh workflow run skips the versions that already reached npm.
+   If none are pending, it completes without creating a publish job.
 
 To test failures without publishing, run
 `node --test scripts/security-audit.test.js` from the workspace root.

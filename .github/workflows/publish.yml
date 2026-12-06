@@ -14,9 +14,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    outputs:
+      has_packages: ${{ steps.pack.outputs.has_packages }}
     env:
       BROWSER: none
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -43,12 +49,22 @@ jobs:
       - name: Build all packages
         run: pnpm run build
 
-      - name: Pack packages in dependency order
-        run: node scripts/release-packages.js pack-release "$RUNNER_TEMP/xtaskjs-release"
+      - name: Select and pack unpublished npm versions
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          destination="$RUNNER_TEMP/xtaskjs-release"
+          node scripts/release-packages.js pack-release "$destination" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ -d "$destination" ]]; then
+            echo "has_packages=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_packages=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload audited release tarballs
         if: >-
-          ${{ success() &&
+          ${{ success() && steps.pack.outputs.has_packages == 'true' &&
           ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
           (github.event_name == 'workflow_dispatch' && inputs.publish == true)) }}
         uses: actions/upload-artifact@v4
@@ -60,7 +76,7 @@ jobs:
   publish:
     needs: prepare
     if: >-
-      ${{ success() &&
+      ${{ success() && needs.prepare.outputs.has_packages == 'true' &&
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && inputs.publish == true)) }}
     runs-on: ubuntu-latest
@@ -89,6 +105,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
+            echo "::error::GitHub did not provide an OIDC identity; check id-token: write for this job."
+            exit 1
+          fi
           shopt -s nullglob
           tarballs=("$RUNNER_TEMP"/xtaskjs-release/[0-9][0-9][0-9][0-9]/*.tgz)
           if (( ${#tarballs[@]} == 0 )); then
