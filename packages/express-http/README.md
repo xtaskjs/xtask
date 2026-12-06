@@ -9,6 +9,25 @@ This package is part of the xtaskjs project, hosted at [xtaskjs.io](https://xtas
 npm install @xtaskjs/express-http
 ```
 
+## Express compatibility
+
+The adapter declares the Express peer range `^4.18.0 || ^5.3.0`:
+
+| Express line | Versions accepted by the adapter |
+| --- | --- |
+| 4.x | `>=4.18.0 <5.0.0` |
+| 5.x | `>=5.3.0 <6.0.0` |
+
+Verified with Node.js 22 in separate consumer installations using Express
+4.18.0, 4.22.1 and 5.3.0. Checks cover file views, custom/native engines, and
+client identity with and without trusted proxy configuration.
+
+This is the compatibility range, not a recommendation to deploy its oldest
+version. Use a security-patched release in the chosen line. A combined upgrade
+from Express 4 to 5 is optional; if you do it, follow the
+[Express 5 migration guide](https://expressjs.com/en/guide/migrating-5/) for
+Node.js requirements and application route or middleware changes.
+
 ## Usage
 ```typescript
 import express from "express";
@@ -146,6 +165,31 @@ When selecting `adapter: "express"` by name in `CreateApplication`, Core
 continues to use its explicit `clientIdentity.trustProxy` option instead.
 Upgrade `@xtaskjs/core` and this adapter together to versions that include the
 shared identity resolver.
+
+## Migrating an existing application
+
+1. **Upgrade Core with the adapter.** Use a version of `@xtaskjs/core` that
+   exports `resolveHttpClientIdentity`. For workspace or pre-release testing,
+   install Core and the adapter from the same release build.
+2. **Register file-based views.** If the application relied on a view name
+   doubling as a filename, add an entry such as
+   `templateEngine.views: { home: "home.html" }` in the adapter options.
+   Keep the controller call `view("home", model)`.
+   The [built-in view rules](#built-in-html-views) apply only to the fallback
+   renderer; existing native engines and custom render callbacks keep their
+   own identifiers and escaping rules.
+3. **Review intentional markup.** Ordinary model values remain escaped.
+   Move fixed markup into the template where possible. Use
+   [the explicit fragment API](#migrating-intentional-html-fragments) only
+   for application-owned or already-sanitized HTML.
+4. **Review reverse-proxy configuration.** Standalone Express uses its own
+   `trust proxy` setting and defaults to the socket peer. Applications that
+   select Express by name through Core must configure `clientIdentity.trustProxy`
+   in Core instead; see [client identity](#client-identity-behind-a-reverse-proxy).
+   Direct deployments do not need a proxy setting.
+
+Dependency and lockfile maintenance is tracked separately in
+[workspace advisories #4](https://github.com/xtaskjs/xtask/issues/4).
 
 ## Resources
 - Project site and documentation: [xtaskjs.io](https://xtaskjs.io)
