@@ -9,6 +9,8 @@ but revalidating HTML made them slower on repeat in this experiment. Keep the
 preview optional. A reusable package needs a second real consumer or other
 evidence that it is worth maintaining.
 
+See [trade-offs, budgets and migration](./trade-offs-budgets-and-migration.md) for the pilot decision and rollout gates.
+
 ## Build contract
 
 - Only routes declared in the web build config are considered. For a declared
