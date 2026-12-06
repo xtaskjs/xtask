@@ -75,46 +75,187 @@ With the webhook sample running, trigger signed test calls:
 cd samples/27-bots_webhook_security_app && pnpm run curl:webhooks
 ```
 
-## Release helpers
+## Publishing workspace packages to npm
 
-Use the root scripts to pack or publish workspace packages in dependency order:
+Use Node.js 22 and the pnpm version pinned in `package.json` (currently
+`10.0.0`). On Windows, use WSL for commands that run the package build
+scripts. Run the commands from the workspace root.
+
+### Make shortcuts (WSL on Windows)
+
+From the repository root, run `make` or `make help`. It lists every target and
+what it does. Targets that contact GitHub require the
+[GitHub CLI](https://cli.github.com/) and `gh auth login`.
 
 ```bash
-pnpm run release:order
-pnpm run version:packages -- patch
-pnpm run pack:packages
-pnpm run publish:packages
-pnpm run publish:packages:patch
-pnpm run publish:packages -- --bump patch
+make check                                      # Full local check; no publication
+make test PACKAGE=@xtaskjs/fastify-http CONCURRENCY=1
+make pack                                       # Local tarballs in dist/npm
+make release-order
+make release-notes FROM="$previous_commit" VERSION=2.0.0
 ```
 
-Use `pnpm run publish:packages:patch` when you want a one-step release that bumps versions and publishes in order.
+Set `previous_commit` to the last published commit for the first grouped release;
+`2.0.0` is an example, not a package version bump. Once a prior `release/v*` tag
+is available locally, `make release-notes` can infer the baseline and overall
+version. To override them, use `FROM` and `VERSION` (or `PREVIOUS_VERSION`).
+Notes reflect **committed** package versions at `HEAD`. The output is written
+to `release-notes.md` (override with `OUT`); a successful run replaces it.
 
-CI and the publishing workflow install with the pinned pnpm version and a frozen
-lockfile, then run `pnpm run security:audit`. The gate audits production
-dependencies across the workspace, including samples, and blocks releases if
-the audit fails, its report is invalid, or high/critical findings lack an active
-approved exception. The non-blocking per-package CI reports include development
-dependencies and still display findings covered by an approved exception.
-Reporting errors are surfaced separately and do not replace the gate.
-The release helper runs
-the same audit before changing package versions or contacting npm to publish,
-so both local publishing commands are protected. The audit times out after
-two minutes and blocks on timeout.
+- `make publish-check` runs the GitHub workflow with publishing turned off
+  (frozen install and audit, not a substitute for `make check`).
+- `make publish CONFIRM=<full-commit-SHA>` requests the **real npm batch** via
+  the existing workflow and its audit gate. Copy the full SHA from
+  `git rev-parse HEAD`. Prepare unpublished versions for the entire batch and
+  configure the GitHub secret `NPM_TOKEN` first. The command checks that local
+  `HEAD` matches GitHub's `main`; keep `main` unchanged during dispatch and
+  confirm the SHA and outcome in Actions. This does not bump versions.
+- `make release CONFIRM=draft FROM="$previous_commit" VERSION=2.0.0` creates
+  an **unpublished GitHub draft** with fresh grouped notes for the exact
+  committed SHA. Use the same arguments as for the local preview. It does not
+  publish to npm. Verify the npm versions before clicking **Publish release**
+  on GitHub. The draft uses `release/v*`, not the npm trigger `v*`.
 
-### Verify a release without publishing
+No target commits or pushes your local changes.
 
-After the workflow is on the default branch, open **Actions → Publish Packages**
-and select **Run workflow**. Keep **Publish to npm** unchecked. The workflow
-runs the same required audit used for a release but skips the build and
-publishing steps and does not pass them a token. If the audit fails, the
-workflow fails and publishing is skipped. Tag pushes matching `v*` or an
-explicitly enabled manual publish still require a successful audit in that run.
+### 1. Sign in to npm and configure GitHub Actions
+
+1. Enable 2FA on your npm account and confirm you have publishing access
+   to the intended `@xtaskjs` packages. Run:
+
+   ```bash
+   npm login --registry=https://registry.npmjs.org/
+   npm whoami --registry=https://registry.npmjs.org/
+   ```
+
+   Finish the login in the browser and complete 2FA if prompted. `whoami`
+   confirms your local identity, not package permissions. The local login
+   does not authenticate GitHub Actions. See [npm login](https://docs.npmjs.com/cli/v11/commands/npm-login/).
+2. In your npm account, create a short-lived
+   [granular access token](https://docs.npmjs.com/creating-and-viewing-access-tokens/)
+   with read/write access to the packages in the release batch. The current
+   workflow attempts all publishable workspace packages, so the token must
+   cover that batch. The non-interactive workflow needs **Bypass 2FA**
+   enabled on the token, if your package and organization policies allow
+   it. Keep 2FA on your account. If a target package disallows token-based
+   publication, stop rather than weakening its settings.
+3. In the GitHub repository, open **Settings > Secrets and variables >
+   Actions > New repository secret** and add the token as `NPM_TOKEN`.
+   [GitHub Actions secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
+   are separate from repository variables. Never commit a token or paste
+   it into a chat, a GitHub issue, or a terminal command recorded in
+   shell history. Rotate or revoke it when no longer needed.
+
+The current workflow passes `NPM_TOKEN` to pnpm as `NODE_AUTH_TOKEN`. It
+does **not** implement [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/).
+That would require separate changes to the GitHub workflow, the release
+helper's token preflight, and the npm package configuration.
+
+### 2. Prepare and verify the release
+
+- Decide the version bump for each affected package using SemVer; do not
+  treat breaking changes as patches. An existing npm name/version cannot
+  be reused. For the current all-packages workflow, every package it
+  attempts must have a new, available version. Do not select this workflow
+  for a subset without adapting it first.
+- Check dependency order with `pnpm run release:order`. If every package
+  really needs the same kind of bump, the helper can prepare it without
+  publishing: `node ./scripts/release-packages.js version patch` (replace
+  `patch` with the deliberate choice). For mixed bumps, prepare manifests
+  and internal ranges explicitly. Check packed manifests: pnpm converts
+  `workspace:` dependencies to npm version ranges when packing.
+- If dependency ranges changed, first regenerate the lockfile with
+  `pnpm install --lockfile-only` and review the diff. Then validate:
+
+  ```bash
+  pnpm install --frozen-lockfile
+  pnpm run security:audit
+  pnpm run lint
+  pnpm run test
+  pnpm run test:samples
+  pnpm run build
+  pack_dir="$(mktemp -d)"
+  pnpm run pack:packages --pack-destination "$pack_dir"
+  ```
+
+  Packaging creates local tarballs and does not publish. Inspect them and
+  test the relevant dependency closure in a clean consumer before release.
+  In particular, smoke-test the framework website before adopting the
+  release there; an npm release does not deploy `xtaskjs.io`.
+
+The production audit uses the pinned pnpm version, covers the workspace
+(including samples), and blocks publishing if it cannot run, emits invalid
+data or reports unapproved high/critical findings. Per-package CI reports
+are diagnostic, not a substitute for the gate. The release helper reruns
+the audit before its publish path; the audit has a two-minute timeout.
+
+### 3. Publish through GitHub Actions
+
+1. Commit and push the reviewed version changes to `main`, then wait for
+   CI to pass for that commit.
+2. Open **Actions > Publish Packages > Run workflow**, select `main` and
+   leave **Publish to npm** unchecked for the first run. This verifies the
+   audit and skips build and publish.
+3. When you are ready to release, run the workflow on that same reviewed
+   revision with **Publish to npm** checked. It installs the frozen
+   lockfile, audits again, builds, then publishes in dependency order.
+   A push of a tag matching `v*` also requests a real release; do not use
+   tags for verification.
+4. Verify the exact version and intended dist-tag in npm, for example:
+
+   ```bash
+   npm view @xtaskjs/core dist-tags --registry=https://registry.npmjs.org/
+   npm view "@xtaskjs/core@<released-version>" version --registry=https://registry.npmjs.org/
+   ```
+
+   Replace `<released-version>` with your release version. If publishing
+   stops partway through, do **not** blindly rerun the batch: first check
+   which exact versions already reached npm and reconcile the remaining
+   releases. The current helper does not resume a partial batch.
 
 To test failures without publishing, run
-`node --test scripts/security-audit.test.js` from the repository root.
-It uses a simulated registry to verify that a failing audit stops the
-release helper before npm authentication or publishing.
+`node --test scripts/security-audit.test.js` from the workspace root.
+It uses simulated registry commands to verify that a failing audit stops
+the helper before authentication or publication.
+
+### Group several package versions into one GitHub release
+
+The npm packages keep independent versions. Generate one Markdown release
+from two Git snapshots once the package version changes are committed.
+For the first grouped release, choose the commit that represents the previous
+published set and an umbrella release version:
+
+```bash
+previous_commit="REPLACE_WITH_PREVIOUS_PUBLISHED_COMMIT"
+node scripts/release-notes.js --from "$previous_commit" --to HEAD --release-version 2.0.0 > release-notes.md
+```
+
+Replace the placeholder and example version. For
+later releases the tool can find the nearest previous `release/v*` tag
+and increment its version by the largest package bump. For example, a
+package major bump makes the umbrella release major. A new package alone
+counts as a minor bump. Use `--release-version` for prereleases or
+to choose the umbrella version yourself. With an explicit `--from`
+that is not a release tag, supply `--previous-version` to infer the bump
+instead. The tool reads Git history, not the working tree or npm.
+
+```bash
+node scripts/release-notes.js > release-notes.md
+```
+
+The report contains old and new npm versions, updated changelog sections
+and commits by package, shared commits, and a review list of changed
+packages without a version bump. Read the report before release, verify
+the planned package versions in npm, and only announce versions that
+were actually published.
+
+To turn the notes into one GitHub release, use **Releases > Draft a new
+release**, select the reviewed release commit and use an umbrella tag
+such as `release/v2.0.0`. Paste the generated Markdown, save as a draft
+and publish the GitHub release only after verifying the npm results.
+Use `release/v*`, not `v*`: the latter triggers the existing npm
+publishing workflow. The notes generator never creates tags, edits
+versions, or publishes anything.
 
 ### Dependency audit exceptions
 
@@ -128,31 +269,6 @@ The exception expires at **00:00 UTC on that date**. It does not cover other
 versions, packages, severities or advisories. Invalid policy data or incomplete
 high/critical details block the gate. Remove exceptions when the dependency is
 fixed; do not extend one without a fresh review.
-
-Additional npm arguments can be passed through with `--`:
-
-```bash
-pnpm run pack:packages -- --dry-run
-pnpm run publish:packages -- --tag next
-```
-
-## Release auth
-
-Publishing to npm for the `@xtaskjs` scope requires credentials that satisfy npm's 2FA policy.
-
-The publish helper now runs a preflight auth check before starting the batch and will stop early if npm auth is missing or no publish token is configured.
-
-- Prefer a granular access token with publish permissions for the scope and 2FA bypass enabled.
-- Export the token before publishing so `npm publish` can use it from each package directory.
-- For CI releases, prefer npm trusted publishing instead of a long-lived local token.
-
-Example local setup:
-
-```bash
-export NPM_TOKEN=your_token_here
-pnpm whoami
-pnpm run publish:packages
-```
 
 ## Startup import concurrency
 
