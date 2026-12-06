@@ -110,6 +110,22 @@ proxy sends no usable forwarded IP, or the topology cannot establish a trusted
 chain, requests can share the proxy's socket bucket. An unvalidated client
 header is not a suitable alternative.
 
+Before enabling proxy trust, verify the boundary: the proxy operator must
+replace the incoming forwarding header at the public edge and restrict access
+to the backend; the application operator must configure the adapter to trust
+only the proxy addresses seen on the transport. The limiter only consumes the
+resulting identity. Check with a disposable endpoint with a low limit: a
+direct client should reach its own limit; through a trusted proxy, one client
+getting HTTP 429 must not block a second client. With proxy trust disabled,
+both forwarded requests intentionally share the proxy's socket bucket.
+
+The repository exercises those three cases with temporary loopback HTTP
+servers and no external proxy or Redis dependency:
+
+```bash
+pnpm --filter @xtaskjs/throttler exec vitest run test/reverse-proxy.integration.test.ts
+```
+
 **Migration:** if you relied on the previous default forwarding-header or
 `request.ip` keys, configure the adapter before deployment. Clients behind an
 unconfigured proxy share the proxy's bucket. Existing counters under the old
