@@ -1,4 +1,4 @@
-import { HttpMethod } from "@xtaskjs/common";
+import { type HttpMethod } from "@xtaskjs/common";
 
 export type HttpAdapterType = "node-http" | "express" | "fastify";
 
@@ -7,7 +7,22 @@ export interface HttpServerOptions {
   host?: string;
 }
 
+export interface HttpClientIdentity {
+  /** Normalized client IP according to the adapter's trust policy. */
+  readonly ip: string;
+  /** Normalized IP of the immediate socket peer, even behind a trusted proxy. */
+  readonly peerIp: string;
+  readonly source: "socket" | "proxy";
+}
+
+export interface HttpClientIdentityOptions {
+  /** Return true only for known proxy IPs. Omit to use the socket peer exclusively. */
+  trustProxy?: (address: string) => boolean;
+}
+
 export interface HttpRequestLike {
+  /** Identity derived by the adapter, never a raw forwarding header. */
+  readonly clientIdentity?: HttpClientIdentity;
   method?: string;
   url?: string;
   path?: string;

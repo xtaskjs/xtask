@@ -255,3 +255,34 @@ Tip:
 - Project site and documentation: [xtaskjs.io](https://xtaskjs.io)
 - npm package: [@xtaskjs/core](https://www.npmjs.com/package/@xtaskjs/core)
 - Source repository: [xtaskjs/xtaskjs](https://github.com/xtaskjs/xtaskjs)
+
+## HTTP client identity
+
+Core's named `node-http`, `express` and `fastify` adapters expose
+`request.clientIdentity` with `ip`, `peerIp` and `source` (`"socket"` or
+`"proxy"`). The field is absent or undefined if the adapter cannot establish a
+valid socket peer. Applications can read the field without changing their
+controller signatures. The original framework IP and headers are not changed.
+
+By default, the socket peer is the client. To opt in behind a known proxy:
+
+```ts
+await CreateApplication({
+  clientIdentity: { trustProxy: (ip) => ip === "192.0.2.10" },
+});
+```
+
+Replace the example address with the actual proxy's address. Configure the
+public-facing proxy to replace incoming `X-Forwarded-For` values before
+forwarding, and only trust proxy addresses you control. The adapter starts at
+the socket, walks the validated forwarding chain toward the client, and stops
+at the first untrusted hop. If the chain is absent, malformed, or too large,
+the socket peer is used. `Forwarded` and framework-specific IP getters are
+not inputs to this contract. The trust predicate sees canonical IP addresses,
+including IPv4-mapped IPv6 represented as IPv4.
+
+`clientIdentity` on `CreateApplication` is for named adapters. When passing
+a `new NodeHttpAdapter(...)` or the Core Fastify compatibility adapter
+directly, provide the policy in that adapter's constructor. Custom adapters
+own their identity policy; leave `request.clientIdentity` unset if they cannot
+establish it from the transport. This contract does not change throttler keys.

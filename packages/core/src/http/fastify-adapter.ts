@@ -1,17 +1,19 @@
 import {
-	HttpAdapter,
-	HttpRequestHandler,
-	HttpRequestLike,
-	HttpResponseLike,
-	HttpServerOptions,
-	HttpViewResult,
+	type HttpAdapter,
+	type HttpClientIdentityOptions,
+	type HttpRequestHandler,
+	type HttpRequestLike,
+	type HttpResponseLike,
+	type HttpServerOptions,
+	type HttpViewResult,
 } from "./types";
+import { withHttpClientIdentity } from "./client-identity";
 
 export class FastifyAdapter implements HttpAdapter {
 	public readonly type = "fastify" as const;
 	private readonly delegate: HttpAdapter;
 
-	constructor(app: any, options?: any) {
+	constructor(app: any, options?: any, private readonly clientIdentityOptions: HttpClientIdentityOptions = {}) {
 		const fastifyHttpPackage = require("@xtaskjs/fastify-http") as {
 			FastifyAdapter: new (app: any, options?: any) => HttpAdapter;
 		};
@@ -19,7 +21,7 @@ export class FastifyAdapter implements HttpAdapter {
 	}
 
 	registerRequestHandler(handler: HttpRequestHandler): void {
-		this.delegate.registerRequestHandler(handler);
+		this.delegate.registerRequestHandler(withHttpClientIdentity(handler, "fastify", this.clientIdentityOptions));
 	}
 
 	renderView = async (

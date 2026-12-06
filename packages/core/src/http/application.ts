@@ -7,11 +7,13 @@ import { clearCurrentContainer, setCurrentContainer } from "../di";
 import type { Container, ContainerOptions } from "../di";
 import type { Kernel } from "../kernel";
 import type { ApplicationLifeCycle } from "../server";
+import { withHttpClientIdentity } from "./client-identity";
 import { HttpError } from "./errors";
 import { NodeHttpAdapter } from "./node-http-adapter";
 import type {
   HttpAdapter,
   HttpAdapterType,
+  HttpClientIdentityOptions,
   HttpRequestLike,
   HttpResponseLike,
   HttpServerOptions,
@@ -21,6 +23,8 @@ import type {
 export interface CreateApplicationOptions {
   adapter?: HttpAdapter | HttpAdapterType;
   adapterInstance?: any;
+  /** Identity policy for adapters selected by name. */
+  clientIdentity?: HttpClientIdentityOptions;
   server?: HttpServerOptions;
   autoListen?: boolean;
   container?: ContainerOptions;
@@ -1381,16 +1385,27 @@ export class XTaskHttpApplication {
   }
 }
 
+const normalizeDelegatedIdentity = (
+  adapter: HttpAdapter,
+  transport: "express" | "fastify",
+  options: HttpClientIdentityOptions,
+): HttpAdapter => {
+  const register = adapter.registerRequestHandler.bind(adapter);
+  adapter.registerRequestHandler = (handler) => register(withHttpClientIdentity(handler, transport, options));
+  return adapter;
+};
+
 export function createHttpAdapter(
   adapter: HttpAdapter | HttpAdapterType = "node-http",
-  adapterInstance?: any
+  adapterInstance?: any,
+  clientIdentity: HttpClientIdentityOptions = {},
 ): HttpAdapter {
   if (typeof adapter !== "string") {
     return adapter;
   }
 
   if (adapter === "node-http") {
-    return new NodeHttpAdapter();
+    return new NodeHttpAdapter(clientIdentity);
   }
 
   if (!adapterInstance) {
@@ -1399,12 +1414,12 @@ export function createHttpAdapter(
 
   if (adapter === "express") {
     const ExpressAdapter = resolveExpressAdapter();
-    return new ExpressAdapter(adapterInstance);
+    return normalizeDelegatedIdentity(new ExpressAdapter(adapterInstance), "express", clientIdentity);
   }
 
   if (adapter === "fastify") {
     const FastifyAdapter = resolveFastifyAdapter();
-    return new FastifyAdapter(adapterInstance);
+    return normalizeDelegatedIdentity(new FastifyAdapter(adapterInstance), "fastify", clientIdentity);
   }
 
   throw new Error(`Unsupported adapter type: ${adapter}`);

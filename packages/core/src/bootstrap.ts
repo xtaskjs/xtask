@@ -40,7 +40,7 @@ export async function CreateApplication(
         await registerContainerInLifecycle(kernel, lifecycle);
     });
 
-    const adapter = createHttpAdapter(options.adapter, options.adapterInstance);
+    const adapter = createHttpAdapter(options.adapter, options.adapterInstance, options.clientIdentity);
     const app = new XTaskHttpApplication({ adapter, lifecycle, kernel });
 
     if (options.autoListen) {

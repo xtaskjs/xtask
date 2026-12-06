@@ -1,6 +1,7 @@
-import { createServer, IncomingMessage, Server, ServerResponse } from "http";
-import { HttpAdapter, HttpRequestHandler, HttpServerOptions } from "./types";
-import { HttpMethod } from "@xtaskjs/common";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "http";
+import { type HttpAdapter, type HttpRequestHandler, type HttpServerOptions, type HttpClientIdentityOptions } from "./types";
+import { setHttpClientIdentity } from "./client-identity";
+import { type HttpMethod } from "@xtaskjs/common";
 
 const SUPPORTED_METHODS: HttpMethod[] = ["GET", "POST", "PATCH", "DELETE"];
 
@@ -88,6 +89,8 @@ export class NodeHttpAdapter implements HttpAdapter {
   private server?: Server;
   private handler?: HttpRequestHandler;
 
+  constructor(private readonly clientIdentityOptions: HttpClientIdentityOptions = {}) {}
+
   registerRequestHandler(handler: HttpRequestHandler): void {
     this.handler = handler;
   }
@@ -119,8 +122,9 @@ export class NodeHttpAdapter implements HttpAdapter {
           request.query = toQueryObject(url);
           request.body = await parseRequestBody(req);
           request.params = request.params || {};
+          setHttpClientIdentity(request, req.socket?.remoteAddress, this.clientIdentityOptions);
 
-          await this.handler!(method, path, request, res);
+          await this.handler(method, path, request, res);
         } catch (error) {
           res.statusCode = 500;
           if (typeof error?.statusCode === "number") {
@@ -138,8 +142,8 @@ export class NodeHttpAdapter implements HttpAdapter {
     }
 
     await new Promise<void>((resolve, reject) => {
-      this.server!.once("error", reject);
-      this.server!.listen(options.port, options.host, () => resolve());
+      this.server.once("error", reject);
+      this.server.listen(options.port, options.host, () => resolve());
     });
   }
 
@@ -148,7 +152,7 @@ export class NodeHttpAdapter implements HttpAdapter {
       return;
     }
     await new Promise<void>((resolve, reject) => {
-      this.server!.close((error) => {
+      this.server.close((error) => {
         if (error) {
           reject(error);
           return;
