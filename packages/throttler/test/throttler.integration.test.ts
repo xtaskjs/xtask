@@ -5,6 +5,7 @@ import {
   configureThrottler,
   getThrottlerConfiguration,
   type ThrottleKeyGenerator,
+  type ThrottleRedisClient,
   getThrottlerServiceToken,
   getThrottlerLifecycleToken,
   initializeThrottlerIntegration,
@@ -300,6 +301,63 @@ describe("throttlerGuard + @Throttle", () => {
 });
 
 // ── ThrottlerLifecycleManager ─────────────────────────────────────────────────
+
+describe("Custom keys across throttler storage drivers", () => {
+  afterEach(async () => {
+    await shutdownThrottlerIntegration();
+    resetThrottlerIntegration();
+  });
+
+  test.each(["memory", "redis"] as const)("preserves the custom bucket and reset behavior with %s", async (driver) => {
+    const key = "tenant:A / user:42";
+    const resetAt = Date.now() + 30_000;
+    const evaluate = vi.fn<ThrottleRedisClient["eval"]>()
+      .mockResolvedValueOnce([1, resetAt])
+      .mockResolvedValueOnce([2, resetAt])
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce([1, resetAt]);
+    const client = {
+      eval: evaluate,
+      connect: vi.fn().mockResolvedValue(undefined),
+      quit: vi.fn().mockResolvedValue(undefined),
+    };
+    const keyGenerator = vi.fn<ThrottleKeyGenerator>().mockResolvedValue(key);
+    configureThrottler({ driver, keyGenerator, ...(driver === "redis" ? { redis: { client } } : {}) });
+
+    const container = new Container();
+    await initializeThrottlerIntegration(container);
+    const service = container.getByName<ThrottlerService>(getThrottlerServiceToken());
+    expect(service).toBeInstanceOf(ThrottlerService);
+    if (!service) throw new Error("Missing throttler service");
+    expect(service.getStore().kind).toBe(driver);
+
+    const request = {
+      user: { id: 42 },
+      clientIdentity: { ip: "198.51.100.10", peerIp: "192.0.2.10", source: "proxy" },
+    };
+    const controller = new ThrottledController();
+    const context = () => buildContext({ controller, handler: "strict", request, path: "/strict" });
+    await expect(invokeGuard(throttlerGuard, context())).resolves.toBe(true);
+    await expect(invokeGuard(throttlerGuard, context())).rejects.toMatchObject({ statusCode: 429 });
+    await service.reset(key);
+    await expect(invokeGuard(throttlerGuard, context())).resolves.toBe(true);
+    expect(keyGenerator).toHaveBeenCalledTimes(3);
+    expect(keyGenerator.mock.calls[0][0].request).toBe(request);
+
+    if (driver === "redis") {
+      expect(client.connect).toHaveBeenCalledTimes(1);
+      expect(evaluate).toHaveBeenCalledTimes(4);
+      for (const index of [1, 2, 4]) {
+        expect(evaluate).toHaveBeenNthCalledWith(index, expect.any(String), 1, key, "30000", expect.any(String));
+      }
+      expect(evaluate).toHaveBeenNthCalledWith(3, expect.any(String), 2, key, key + ":reset");
+      await shutdownThrottlerIntegration();
+      expect(client.quit).not.toHaveBeenCalled();
+    } else {
+      expect(evaluate).not.toHaveBeenCalled();
+    }
+  });
+});
 
 describe("ThrottlerLifecycleManager", () => {
   afterEach(async () => {
