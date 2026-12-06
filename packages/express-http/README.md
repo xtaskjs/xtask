@@ -88,8 +88,35 @@ trusted, application-authored templates in that directory.
 `{{value}}` and nested model keys are escaped in HTML text and supported quoted
 attributes. Quoted anchor `href` placeholders must occupy the whole attribute
 and take a root-relative URL. Script, style, unquoted attributes, HTML
-structure, and other unsupported interpolation contexts are rejected. There is
-no raw HTML interpolation in the built-in renderer.
+structure, and other unsupported interpolation contexts are rejected.
+
+### Migrating intentional HTML fragments
+
+Keep `{{value}}` for ordinary model data. If a legacy template expected a string
+to become markup, prefer moving fixed markup into the template itself. For a
+fragment that must come from the model, use both an explicit template slot and
+the adapter helper:
+
+```html
+<!-- home.html, registered as "home" in templateEngine.views -->
+<section>{{{notice}}}</section>
+```
+
+```ts
+import { trustedHtml, view } from "@xtaskjs/express-http";
+
+return view("home", { notice: trustedHtml("<p><strong>Maintenance complete.</strong></p>") });
+```
+
+Use `trustedHtml()` only with application-authored markup or output already
+sanitized for HTML fragments by the application. The helper does not sanitize:
+never wrap raw request data, user content or unreviewed external HTML. Obtain
+the helper from the same adapter that renders the view. A plain string in
+a triple-brace slot is rejected; a wrapped value in double braces is still escaped.
+
+The triple-brace slot must be the only content (apart from whitespace) in an
+explicitly closed `article`, `aside`, `div`, `footer`, `header`, `main`, `nav` or
+`section` element. It cannot be used in attributes, links, scripts, or styles.
 
 Configured custom render callbacks and native engines keep receiving their
 original template identifiers and model values. They are responsible for

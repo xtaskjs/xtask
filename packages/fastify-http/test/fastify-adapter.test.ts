@@ -2,6 +2,7 @@ import { FastifyAdapter } from "../src/fastify-adapter";
 import { FastifyStaticFilesOptions, HttpRequestHandler, view } from "../src/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fastify from "fastify";
+import { trustedHtml } from "../src";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -149,6 +150,10 @@ describe("FastifyAdapter", () => {
     fs.writeFileSync(path.join(viewsPath, "unlisted.html"), "<p>Not registered</p>", "utf-8");
     fs.writeFileSync(path.join(viewsPath, "links.html"), '<a href="{{next}}">Next</a>', "utf-8");
     fs.writeFileSync(path.join(viewsPath, "unsupported.html"), '<style>{{theme}}</style>', "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "notice.html"), "<section> {{{notice}}} </section>", "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "notice-attribute.html"), '<div title="{{{notice}}}"></div>', "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "notice-textarea.html"), "<textarea>{{{notice}}}</textarea>", "utf-8");
+    fs.writeFileSync(path.join(viewsPath, "notice-mixed.html"), "<div>Notice: {{{notice}}}</div>", "utf-8");
 
     const app = {
       route: vi.fn(),
@@ -159,7 +164,15 @@ describe("FastifyAdapter", () => {
     const adapter = new FastifyAdapter(app, {
       templateEngine: {
         viewsPath,
-        views: { home: "home.html", links: "links.html", unsupported: "unsupported.html" },
+        views: {
+          home: "home.html",
+          links: "links.html",
+          notice: "notice.html",
+          "notice-attribute": "notice-attribute.html",
+          "notice-textarea": "notice-textarea.html",
+          "notice-mixed": "notice-mixed.html",
+          unsupported: "unsupported.html",
+        },
       },
       staticFiles: {
         enabled: false,
@@ -178,6 +191,20 @@ describe("FastifyAdapter", () => {
     await expect(adapter.renderView!({}, reply, view("links", { next: "https://example.com/" })))
       .rejects.toThrow("root-relative");
     await adapter.renderView!({}, reply, view("links", { next: "/next?a=1&b=2" }));
+
+    const fragment = trustedHtml("<strong>All done</strong>");
+    await adapter.renderView!({}, reply, view("notice", { notice: fragment }));
+    expect(reply.send).toHaveBeenCalledWith("<section> <strong>All done</strong> </section>");
+    await adapter.renderView!({}, reply, view("home", { title: fragment }));
+    expect(reply.send).toHaveBeenCalledWith("<h1>&lt;strong&gt;All done&lt;/strong&gt;</h1>");
+    for (const notice of ["<strong>All done</strong>", { html: "<strong>All done</strong>" }, undefined]) {
+      await expect(adapter.renderView!({}, reply, view("notice", { notice })))
+        .rejects.toThrow("require trustedHtml");
+    }
+    for (const name of ["notice-attribute", "notice-textarea", "notice-mixed"]) {
+      await expect(adapter.renderView!({}, reply, view(name, { notice: fragment })))
+        .rejects.toThrow("dedicated HTML fragment container");
+    }
 
     expect(reply.send).toHaveBeenCalledWith("<h1>R&amp;D &lt;Acme&gt; &quot;team&quot;</h1>");
     expect(reply.send).toHaveBeenCalledWith('<a href="/next?a=1&amp;b=2">Next</a>');
