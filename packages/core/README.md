@@ -285,4 +285,4 @@ including IPv4-mapped IPv6 represented as IPv4.
 a `new NodeHttpAdapter(...)` or the Core Fastify compatibility adapter
 directly, provide the policy in that adapter's constructor. Custom adapters
 own their identity policy; leave `request.clientIdentity` unset if they cannot
-establish it from the transport. This contract does not change throttler keys.
+establish it from the transport. See the [Throttler deployment and migration guide](../throttler/README.md#reverse-proxy-deployments) for how the limiter consumes this field.

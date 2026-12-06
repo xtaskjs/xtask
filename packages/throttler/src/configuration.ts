@@ -1,25 +1,19 @@
-import { ThrottleKeyContext, ThrottlerConfiguration, RegisteredThrottlerConfiguration } from "./types";
+import { isIP } from "node:net";
+import type { ThrottleKeyContext, ThrottlerConfiguration, RegisteredThrottlerConfiguration } from "./types";
 
 const DEFAULT_LIMIT = 60;
 const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_ERROR_MESSAGE = "Too Many Requests";
 
+const asIp = (address: unknown): string | undefined =>
+  typeof address === "string" && isIP(address) !== 0 ? address : undefined;
+
 const defaultKeyGenerator = (context: ThrottleKeyContext): string => {
   const request = context.request;
-  if (!request) {
-    return "unknown";
-  }
-
-  const forwarded = request.headers?.["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.trim().length > 0) {
-    return forwarded.split(",")[0].trim();
-  }
-
-  if (typeof request.ip === "string" && request.ip.trim().length > 0) {
-    return request.ip.trim();
-  }
-
-  return request.socket?.remoteAddress || "unknown";
+  return asIp(request?.clientIdentity?.ip) ??
+    asIp(request?.socket?.remoteAddress) ??
+    asIp(request?.raw?.socket?.remoteAddress) ??
+    "unknown";
 };
 
 const defaultConfiguration: RegisteredThrottlerConfiguration = {

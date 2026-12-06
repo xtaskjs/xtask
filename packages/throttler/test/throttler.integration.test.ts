@@ -1,9 +1,10 @@
-import { describe, expect, test, beforeEach, afterEach } from "vitest";
-import { Container, Service } from "@xtaskjs/core";
-import { ApplicationLifeCycle } from "@xtaskjs/core";
+import { describe, expect, test, beforeEach, afterEach, vi } from "vitest";
+import { ApplicationLifeCycle, Container, resolveHttpClientIdentity } from "@xtaskjs/core";
 import { Controller, Get, GuardLike } from "@xtaskjs/common";
 import {
   configureThrottler,
+  getThrottlerConfiguration,
+  type ThrottleKeyGenerator,
   getThrottlerServiceToken,
   getThrottlerLifecycleToken,
   initializeThrottlerIntegration,
@@ -24,7 +25,7 @@ const buildContext = (overrides: Record<string, any> = {}): any => ({
   args: [],
   state: {},
   auth: { isAuthenticated: false, roles: [] },
-  request: { ip: "127.0.0.1", headers: {}, socket: {} },
+  request: { headers: {}, socket: { remoteAddress: "127.0.0.1" } },
   ...overrides,
 });
 
@@ -165,7 +166,7 @@ describe("throttlerGuard + @Throttle", () => {
       const ctx = buildContext({
         controller: new ThrottledController(),
         handler: "hello",
-        request: { ip, headers: {}, socket: {} },
+        request: { headers: {}, socket: { remoteAddress: ip } },
       });
       await invokeGuard(throttlerGuard, ctx);
     }
@@ -173,7 +174,7 @@ describe("throttlerGuard + @Throttle", () => {
     const ctx = buildContext({
       controller: new ThrottledController(),
       handler: "hello",
-      request: { ip, headers: {}, socket: {} },
+      request: { headers: {}, socket: { remoteAddress: ip } },
     });
 
     await expect(invokeGuard(throttlerGuard, ctx)).rejects.toMatchObject({
@@ -186,47 +187,96 @@ describe("throttlerGuard + @Throttle", () => {
     const ctx1 = buildContext({
       controller: new ThrottledController(),
       handler: "strict",
-      request: { ip, headers: {}, socket: {} },
+      request: { headers: {}, socket: { remoteAddress: ip } },
     });
     await invokeGuard(throttlerGuard, ctx1);
 
     const ctx2 = buildContext({
       controller: new ThrottledController(),
       handler: "strict",
-      request: { ip, headers: {}, socket: {} },
+      request: { headers: {}, socket: { remoteAddress: ip } },
     });
     await expect(invokeGuard(throttlerGuard, ctx2)).rejects.toMatchObject({
       statusCode: 429,
     });
   });
 
-  test("x-forwarded-for header is used as the key if present", async () => {
-    for (let i = 0; i < 2; i++) {
-      const ctx = buildContext({
-        controller: new ThrottledController(),
-        handler: "hello",
-        request: {
-          ip: "127.0.0.1",
-          headers: { "x-forwarded-for": "203.0.113.5, 198.51.100.1" },
-          socket: {},
-        },
-      });
-      await invokeGuard(throttlerGuard, ctx);
+  test("uses the direct socket even when forwarding metadata is present", async () => {
+    const request = {
+      ip: "198.51.100.20",
+      headers: { "x-forwarded-for": "198.51.100.20" },
+      socket: { remoteAddress: "192.0.2.10" },
+    };
+    const check = vi.spyOn(lifecycle.getService()!, "check");
+    try {
+      await invokeGuard(throttlerGuard, buildContext({
+        controller: new ThrottledController(), handler: "hello", request,
+      }));
+      expect(check).toHaveBeenCalledExactlyOnceWith("192.0.2.10", 2, 60_000);
+    } finally {
+      check.mockRestore();
     }
+  });
 
-    const ctx = buildContext({
+  test("uses the adapter identity without changing the proxy's socket bucket", async () => {
+    const proxyIp = "192.0.2.10";
+    const trust = { trustProxy: (ip: string) => ip === proxyIp };
+    const byClient = (ip: string) => buildContext({
       controller: new ThrottledController(),
-      handler: "hello",
+      handler: "strict",
       request: {
-        ip: "127.0.0.1",
-        headers: { "x-forwarded-for": "203.0.113.5, 198.51.100.1" },
-        socket: {},
+        clientIdentity: resolveHttpClientIdentity(proxyIp, ip, trust),
+        socket: { remoteAddress: proxyIp },
       },
     });
 
-    await expect(invokeGuard(throttlerGuard, ctx)).rejects.toMatchObject({
+    await expect(invokeGuard(throttlerGuard, byClient("198.51.100.10"))).resolves.toBe(true);
+    await expect(invokeGuard(throttlerGuard, byClient("198.51.100.11"))).resolves.toBe(true);
+    await expect(invokeGuard(throttlerGuard, byClient("198.51.100.10"))).rejects.toMatchObject({
       statusCode: 429,
     });
+  });
+
+  test("uses the raw socket for legacy Fastify requests and groups requests without a peer", async () => {
+    const { keyGenerator } = getThrottlerConfiguration();
+    expect(await keyGenerator({ request: { raw: { socket: { remoteAddress: "192.0.2.15" } } } }))
+      .toBe("192.0.2.15");
+    expect(await keyGenerator({ request: { socket: { remoteAddress: "not-an-address" } } })).toBe("unknown");
+    expect(await keyGenerator({})).toBe("unknown");
+  });
+
+  test("preserves synchronous global and asynchronous decorator key generators", async () => {
+    const globalKey = vi.fn<ThrottleKeyGenerator>().mockReturnValue("global:user-42");
+    const routeKey = vi.fn<ThrottleKeyGenerator>().mockResolvedValue("route:user-42");
+    class CustomController {
+      @Throttle(3, "30s", { keyGenerator: routeKey })
+      route() {}
+
+      @Throttle(3, "30s")
+      ordinary() {}
+    }
+
+    const check = vi.spyOn(lifecycle.getService()!, "check");
+    configureThrottler({ keyGenerator: globalKey });
+    const request = {
+      user: { id: 42 },
+      clientIdentity: { ip: "198.51.100.10", peerIp: "198.51.100.10", source: "socket" },
+    };
+    const controller = new CustomController();
+    const method = "GET";
+    const path = "/account";
+
+    await invokeGuard(throttlerGuard, buildContext({ controller, handler: "route", request, method, path }));
+    expect(routeKey).toHaveBeenCalledExactlyOnceWith({ request, method, path });
+    expect(routeKey.mock.calls[0][0].request).toBe(request);
+    expect(globalKey).not.toHaveBeenCalled();
+    expect(check).toHaveBeenNthCalledWith(1, "route:user-42", 3, 30_000);
+
+    await invokeGuard(throttlerGuard, buildContext({ controller, handler: "ordinary", request, method, path }));
+    expect(globalKey).toHaveBeenCalledExactlyOnceWith({ request, method, path });
+    expect(globalKey.mock.calls[0][0].request).toBe(request);
+    expect(check).toHaveBeenNthCalledWith(2, "global:user-42", 3, 30_000);
+    check.mockRestore();
   });
 
   test("skipIf bypasses throttle check", async () => {
@@ -241,7 +291,7 @@ describe("throttlerGuard + @Throttle", () => {
       const ctx = buildContext({
         controller: new ThrottledController(),
         handler: "hello",
-        request: { ip, headers: {}, socket: {} },
+        request: { headers: {}, socket: { remoteAddress: ip } },
       });
       const result = await invokeGuard(throttlerGuard, ctx);
       expect(result).toBe(true);

@@ -62,17 +62,82 @@ export class ItemsController {
 | `"1h"` | 1 hour |
 | `"1d"` | 1 day |
 
+### Reverse proxy deployments
+
+The default key is the adapter's `request.clientIdentity.ip`. If it is
+unavailable, the limiter uses the socket peer (`socket.remoteAddress`, or
+`raw.socket.remoteAddress` for Fastify). If neither supplies a valid IP, the
+request shares the `"unknown"` bucket. Throttler does not interpret
+`X-Forwarded-For`, `Forwarded` or the framework's `request.ip` itself.
+
+| Deployment | Configuration |
+|------------|---------------|
+| Direct connection | No proxy configuration. The socket peer is the client. |
+| One HTTP reverse proxy | Restrict access to the application to that proxy. Have it replace incoming `X-Forwarded-For` with the IP it observes, and trust its address in the adapter. |
+| Multiple HTTP reverse proxies | Only trust proxy addresses you operate. The internet-facing proxy replaces the incoming header; downstream trusted proxies append the address of their immediate upstream peer. The HTTP adapter stops at the first untrusted hop. |
+
+For a single NGINX proxy on the same host, keep the application bound to
+loopback and set this in the NGINX location that forwards to it:
+
+```nginx
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+
+This example assumes NGINX sees the client directly. If NGINX runs in a
+container or on another host, use the proxy address actually seen by the app
+and keep the app reachable only from the trusted proxy. See the [NGINX
+`proxy_set_header` reference](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header).
+
+Configure trust in the HTTP adapter, **not** in `configureThrottler()`.
+For the named adapters selected through Core, the same option is available
+with `node-http`, `express`, or `fastify`:
+
+```ts
+import { CreateApplication } from "@xtaskjs/core";
+
+await CreateApplication({
+  adapter: "node-http",
+  autoListen: true,
+  server: { host: "127.0.0.1", port: 3000 },
+  clientIdentity: { trustProxy: (ip) => ip === "127.0.0.1" },
+});
+```
+
+For Core's named Express and Fastify adapters, supply the existing framework
+instance as `adapterInstance`. Standalone adapters without this integration
+and custom adapters that do not emit `clientIdentity` use the socket fallback. If the
+proxy sends no usable forwarded IP, or the topology cannot establish a trusted
+chain, requests can share the proxy's socket bucket. An unvalidated client
+header is not a suitable alternative.
+
+**Migration:** if you relied on the previous default forwarding-header or
+`request.ip` keys, configure the adapter before deployment. Clients behind an
+unconfigured proxy share the proxy's bucket. Existing counters under the old
+keys are not moved; they expire under their normal TTL. Redis and memory store
+configuration is unchanged.
+
 ### Custom key generator
 
-By default the request is identified by the first value of `X-Forwarded-For`, then `request.ip`, then `socket.remoteAddress`.
+Both `configureThrottler({ keyGenerator })` and the `keyGenerator` option in
+`@Throttle(limit, ttl, options)` still accept
+`(context: ThrottleKeyContext) => string | Promise<string>`. The guard passes
+the original request with `method` and `path`. A decorator-level generator
+takes precedence over the global generator, and custom results are used as
+returned. For example, use a user ID set by authenticated middleware:
 
 ```ts
 configureThrottler({
   limit: 60,
   ttl: "1m",
-  keyGenerator: ({ request }) => request?.user?.id ?? request?.ip ?? "unknown",
+  keyGenerator: ({ request }) =>
+    request?.user?.id != null
+      ? "user:" + String(request.user.id)
+      : request?.clientIdentity?.ip ?? "unknown",
 });
 ```
+
+With a custom generator, the application is responsible for choosing trusted
+inputs. Do not copy forwarding headers into a key.
 
 ### `skipIf`
 
