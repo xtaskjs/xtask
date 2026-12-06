@@ -122,6 +122,31 @@ Configured custom render callbacks and native engines keep receiving their
 original template identifiers and model values. They are responsible for
 choosing trusted templates and applying escaping appropriate to their contexts.
 
+## Client identity behind a reverse proxy
+
+When you construct `new ExpressAdapter(app)` directly, the adapter exposes
+Core's `request.clientIdentity` contract. The socket peer is used by default.
+To enable proxy-derived identity, set Express's [`trust proxy`
+setting](https://expressjs.com/en/guide/behind-proxies.html) to the address
+or subnet of proxies you operate, for example:
+
+```ts
+app.set("trust proxy", "192.0.2.10"); // Replace with the actual proxy address.
+const adapter = new ExpressAdapter(app);
+```
+
+Restrict backend access to the trusted proxy and configure the public edge to
+replace incoming `X-Forwarded-For`. Core validates and normalizes the
+forwarding chain; absent or invalid metadata falls back to the socket.
+The normalized identity is independent of Express's `request.ip`.
+Avoid trusting all addresses or using a hop count unless every network path
+has the expected topology.
+
+When selecting `adapter: "express"` by name in `CreateApplication`, Core
+continues to use its explicit `clientIdentity.trustProxy` option instead.
+Upgrade `@xtaskjs/core` and this adapter together to versions that include the
+shared identity resolver.
+
 ## Resources
 - Project site and documentation: [xtaskjs.io](https://xtaskjs.io)
 - npm package: [@xtaskjs/express-http](https://www.npmjs.com/package/@xtaskjs/express-http)

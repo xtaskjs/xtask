@@ -1,3 +1,4 @@
+import type { HttpClientIdentity } from "@xtaskjs/core";
 import { type HttpMethod } from "@xtaskjs/common";
 
 export type HttpAdapterType = "express";
@@ -8,6 +9,8 @@ export interface HttpServerOptions {
 }
 
 export interface HttpRequestLike {
+  /** Optional normalized identity following the Core contract. */
+  readonly clientIdentity?: HttpClientIdentity;
   method?: string;
   url?: string;
   path?: string;

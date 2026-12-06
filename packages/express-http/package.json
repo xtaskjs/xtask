@@ -44,6 +44,7 @@
   "license": "MIT",
   "dependencies": {
     "@xtaskjs/common": "workspace:^",
+    "@xtaskjs/core": "workspace:^",
     "parse5": "^7.3.0"
   },
   "peerDependencies": {

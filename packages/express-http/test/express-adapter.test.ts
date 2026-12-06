@@ -1,5 +1,8 @@
+import type { Server } from "node:http";
+import express from "express";
+import { clearHttpIntegrationResolverOverridesForTesting, createHttpAdapter, setHttpIntegrationResolverOverridesForTesting } from "@xtaskjs/core";
 import { ExpressAdapter } from "../src/express-adapter";
-import { view } from "../src/types";
+import { view, type HttpRequestHandler } from "../src/types";
 import { trustedHtml } from "../src";
 import fs from "fs";
 import os from "os";
@@ -278,5 +281,83 @@ describe("ExpressAdapter", () => {
     expect(res.send).toHaveBeenCalledWith("<h1>R&amp;D &lt;Acme&gt; &quot;team&quot;</h1>");
     expect(res.send).toHaveBeenCalledWith('<a href="/next?a=1&amp;b=2">Next</a>');
     fs.rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  describe("standalone client identity", () => {
+    const peerIp = "127.0.0.1";
+    const clientIp = "198.51.100.20";
+    const proxyIp = "192.0.2.10";
+
+    const cases = [
+      { label: "default policy", trust: undefined, forwarded: clientIp, ip: peerIp, source: "socket" },
+      { label: "untrusted socket", trust: "192.0.2.90", forwarded: clientIp, ip: peerIp, source: "socket" },
+      { label: "trusted proxy address", trust: peerIp, forwarded: clientIp, ip: clientIp, source: "proxy" },
+      { label: "trusted proxy subnet", trust: "127.0.0.0/8",
+        forwarded: "2001:0DB8:0:0:0:0:0:20", ip: "2001:db8::20", source: "proxy" },
+      { label: "invalid forwarding metadata", trust: peerIp, forwarded: "not-an-address",
+        ip: peerIp, source: "socket" },
+      { label: "missing forwarding metadata", trust: peerIp, forwarded: undefined,
+        ip: peerIp, source: "socket" },
+      { label: "trusted multi-hop chain", trust: [peerIp, proxyIp], forwarded: clientIp + ", " + proxyIp,
+        ip: clientIp, source: "proxy" },
+      { label: "numeric hop limit", trust: 1, forwarded: clientIp + ", " + proxyIp,
+        ip: proxyIp, source: "proxy" },
+    ] as const;
+
+    it.each(cases)("$label", async ({ trust, forwarded, ip, source }) => {
+      const app = express();
+      if (trust !== undefined) app.set("trust proxy", trust);
+      const adapter = new ExpressAdapter(app, { staticFiles: { enabled: false } });
+      const handler = vi.fn<HttpRequestHandler>().mockImplementation((_method, _path, req, res) => {
+        res.send?.(req.clientIdentity);
+        return Promise.resolve();
+      });
+      adapter.registerRequestHandler(handler);
+      try {
+        await adapter.listen({ host: peerIp, port: 0 });
+        const server = adapter.getHttpServer() as Server;
+        const address = server.address();
+        if (!address || typeof address === "string") throw new Error("Missing HTTP address");
+        const response = await fetch("http://" + peerIp + ":" + address.port + "/identity", {
+          headers: forwarded === undefined ? {} : { "x-forwarded-for": forwarded },
+          signal: AbortSignal.timeout(2_000),
+        });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ ip, peerIp, source });
+        const request = handler.mock.calls[0][2];
+        expect(request.clientIdentity).toBe(request.clientIdentity);
+        expect(request.headers?.["x-forwarded-for"]).toBe(forwarded);
+      } finally {
+        await adapter.close();
+      }
+    });
+
+    it("leaves Core's named-adapter proxy policy in charge without calling Express's policy", async () => {
+      const app = express();
+      const nativePolicy = vi.fn(() => true);
+      app.set("trust proxy", nativePolicy);
+      setHttpIntegrationResolverOverridesForTesting({ expressAdapter: ExpressAdapter });
+      const adapter = createHttpAdapter("express", app);
+      try {
+        adapter.registerRequestHandler((_method, _path, req, res) => {
+          res.send?.(req.clientIdentity);
+          return Promise.resolve();
+        });
+        await adapter.listen({ host: peerIp, port: 0 });
+        const server = adapter.getHttpServer?.() as Server | undefined;
+        const address = server?.address();
+        if (!address || typeof address === "string") throw new Error("Missing HTTP address");
+        const response = await fetch("http://" + peerIp + ":" + address.port + "/identity", {
+          headers: { "x-forwarded-for": clientIp },
+          signal: AbortSignal.timeout(2_000),
+        });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ ip: peerIp, peerIp, source: "socket" });
+        expect(nativePolicy).not.toHaveBeenCalled();
+      } finally {
+        clearHttpIntegrationResolverOverridesForTesting();
+        await adapter.close();
+      }
+    });
   });
 });

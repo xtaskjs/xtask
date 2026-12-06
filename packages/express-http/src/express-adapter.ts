@@ -1,3 +1,4 @@
+import { resolveHttpClientIdentity } from "@xtaskjs/core";
 import { type HttpMethod } from "@xtaskjs/common";
 import {
   type ExpressAdapterOptions,
@@ -90,6 +91,30 @@ const createNormalizedRequest = (req: any, path: string, parsedUrl: URL): HttpRe
     },
   });
   return normalizedRequest;
+};
+
+type ExpressProxyPolicy = (ip: string, hop: number) => boolean;
+
+const attachClientIdentity = (
+  request: HttpRequestLike,
+  remoteAddress: string | undefined,
+  forwardedFor: unknown,
+  trustProxy: ExpressProxyPolicy | undefined,
+): void => {
+  // Core's named-adapter wrapper can replace this field with its own policy without running Express's policy.
+  Object.defineProperty(request, "clientIdentity", {
+    configurable: true,
+    enumerable: true,
+    get: () => {
+      // Core visits the immediate peer first, then each nearer-to-farther hop, matching Express's hop indexes.
+      let hop = 0;
+      const identity = resolveHttpClientIdentity(remoteAddress, forwardedFor, trustProxy ?
+        { trustProxy: (ip) => trustProxy(ip, hop++) === true } : undefined);
+      const value = identity && Object.freeze(identity);
+      Object.defineProperty(request, "clientIdentity", { configurable: true, enumerable: true, value });
+      return value;
+    },
+  });
 };
 
 const withLeadingDot = (value: string): string => (value.startsWith(".") ? value : `.${value}`);
@@ -186,6 +211,9 @@ export class ExpressAdapter implements HttpAdapter {
       const parsedUrl = new URL(req.url || req.path || "/", "http://localhost");
       const path = req.path || parsedUrl.pathname || "/";
       const request = createNormalizedRequest(req, path, parsedUrl);
+      const trustProxy: unknown = typeof this.app.get === "function" ? this.app.get("trust proxy fn") : undefined;
+      attachClientIdentity(request, req.socket?.remoteAddress, request.headers?.["x-forwarded-for"],
+        typeof trustProxy === "function" ? trustProxy as ExpressProxyPolicy : undefined);
       await handler(method, path, request, res);
     });
   }
