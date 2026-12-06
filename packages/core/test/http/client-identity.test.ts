@@ -13,6 +13,28 @@ const clientIp = "198.51.100.20";
 const trustProxy = (ip: string): boolean => ip === proxyIp;
 const peer = { ip: proxyIp, peerIp: proxyIp, source: "socket" } satisfies HttpClientIdentity;
 
+const contractCases = [
+  { label: "default policy", trust: undefined, forwarded: clientIp, source: "socket" },
+  { label: "explicitly trusted peer", trust: true, forwarded: clientIp, source: "proxy" },
+  { label: "untrusted peer", trust: false, forwarded: clientIp, source: "socket" },
+  { label: "no forwarding metadata", trust: true, forwarded: undefined, source: "socket" },
+  { label: "invalid forwarding metadata", trust: true, forwarded: "not-an-address", source: "socket" },
+  { label: "canonical IPv6 from a trusted peer", trust: true, forwarded: "2001:0DB8:0:0:0:0:0:20",
+    client: "2001:db8::20", source: "proxy" },
+] as const;
+
+const expectedIdentity = (
+  row: (typeof contractCases)[number],
+  socketAddress: string,
+): HttpClientIdentity => ({
+  ip: row.source === "proxy" ? ("client" in row ? row.client : clientIp) : socketAddress,
+  peerIp: socketAddress,
+  source: row.source,
+});
+
+const forwardedHeaders = (value: string | undefined): Record<string, string> =>
+  value === undefined ? {} : { "x-forwarded-for": value };
+
 describe("HTTP client identity policy", () => {
   it("uses only the socket when trust is not configured", () => {
     expect(resolveHttpClientIdentity(proxyIp, clientIp)).toEqual(peer);
@@ -48,9 +70,10 @@ describe("HTTP client identity policy", () => {
 describe("Core HTTP adapter client identity contract", () => {
   afterEach(clearHttpIntegrationResolverOverridesForTesting);
 
-  it.each(["default", "trusted", "untrusted"] as const)("uses the %s policy on a native HTTP socket", async (mode) => {
-    const spy = vi.fn((ip: string) => ip === "127.0.0.1" && mode === "trusted");
-    const options = mode === "default" ? {} : { trustProxy: spy };
+  it.each(contractCases)("node-http: $label", async (row) => {
+    const socketAddress = "127.0.0.1";
+    const options: HttpClientIdentityOptions = row.trust === undefined ? {} :
+      { trustProxy: (ip) => row.trust === true && ip === socketAddress };
     const adapter = createHttpAdapter("node-http", undefined, options);
     adapter.registerRequestHandler((_method, _path, req, res) => {
       res.setHeader?.("content-type", "application/json");
@@ -63,21 +86,21 @@ describe("Core HTTP adapter client identity contract", () => {
       const address = server?.address();
       if (!address || typeof address === "string") throw new Error("Missing HTTP address");
       const response = await fetch("http://127.0.0.1:" + address.port, {
-        headers: { "x-forwarded-for": clientIp },
+        headers: forwardedHeaders(row.forwarded),
       });
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({
-        ip: mode === "trusted" ? clientIp : "127.0.0.1",
-        peerIp: "127.0.0.1",
-        source: mode === "trusted" ? "proxy" : "socket",
-      });
-      if (mode !== "default") expect(spy).toHaveBeenCalledWith("127.0.0.1");
+      expect(await response.json()).toEqual(expectedIdentity(row, socketAddress));
     } finally {
       await adapter.close();
     }
   });
 
-  it.each(["express", "fastify"] as const)("normalizes the %s delegate request without using its IP getter", async (kind) => {
+  const delegatedCases = (["express", "fastify"] as const).flatMap((kind) => [
+    ...contractCases.map((row) => ({ kind, label: row.label, row, hasPeer: true })),
+    { kind, label: "missing transport peer", row: contractCases[1], hasPeer: false },
+  ]);
+
+  it.each(delegatedCases)("$kind: $label", async ({ kind, row, hasPeer }) => {
     let dispatch: HttpRequestHandler | undefined;
     class Delegate {
       readonly type = kind;
@@ -87,28 +110,24 @@ describe("Core HTTP adapter client identity contract", () => {
       close() { return Promise.resolve(); }
     }
     setHttpIntegrationResolverOverridesForTesting({ expressAdapter: Delegate, fastifyAdapter: Delegate });
-    const native = kind === "express" ? { socket: { remoteAddress: proxyIp } } :
-      { raw: { socket: { remoteAddress: proxyIp } } };
-    const cases: { options: HttpClientIdentityOptions; expected: HttpClientIdentity }[] = [
-      { options: {}, expected: peer },
-      { options: { trustProxy: () => false }, expected: peer },
-      { options: { trustProxy }, expected: { ip: clientIp, peerIp: proxyIp, source: "proxy" } },
-    ];
-    for (const { options, expected } of cases) {
-      const adapter = createHttpAdapter(kind, {}, options);
-      const handler = vi.fn<HttpRequestHandler>().mockResolvedValue(undefined);
-      adapter.registerRequestHandler(handler);
-      const forwarded = { "x-forwarded-for": clientIp };
-      const request = Object.create({
-        ...native, headers: forwarded,
-        get ip() { throw new Error("Framework IP getter must not be used"); },
-      });
-      if (!dispatch) throw new Error("No delegate handler");
-      await dispatch("GET", "/identity", request, {});
-      expect(handler.mock.calls[0][2]).toBe(request);
-      expect(request.clientIdentity).toEqual(expected);
-      expect(request.headers).toBe(forwarded);
-      expect(adapter.getNativeApp?.()).toBe(adapter);
-    }
+    const socket = hasPeer ? { remoteAddress: proxyIp } : undefined;
+    const native = kind === "express" ? { socket } : { raw: { socket } };
+    const options: HttpClientIdentityOptions = row.trust === undefined ? {} :
+      { trustProxy: (ip) => row.trust === true && trustProxy(ip) };
+    const adapter = createHttpAdapter(kind, {}, options);
+    const handler = vi.fn<HttpRequestHandler>().mockResolvedValue(undefined);
+    adapter.registerRequestHandler(handler);
+    const headers = forwardedHeaders(row.forwarded);
+    const request = Object.create({
+      ...native, headers,
+      get ip() { throw new Error("Framework IP getter must not be used"); },
+    });
+
+    if (!dispatch) throw new Error("No delegate handler");
+    await dispatch("GET", "/identity", request, {});
+    expect(handler.mock.calls[0][2]).toBe(request);
+    expect(request.clientIdentity).toEqual(hasPeer ? expectedIdentity(row, proxyIp) : undefined);
+    expect(request.headers).toBe(headers);
+    expect(adapter.getNativeApp?.()).toBe(adapter);
   });
 });

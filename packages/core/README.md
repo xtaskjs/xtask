@@ -286,3 +286,52 @@ a `new NodeHttpAdapter(...)` or the Core Fastify compatibility adapter
 directly, provide the policy in that adapter's constructor. Custom adapters
 own their identity policy; leave `request.clientIdentity` unset if they cannot
 establish it from the transport. See the [Throttler deployment and migration guide](../throttler/README.md#reverse-proxy-deployments) for how the limiter consumes this field.
+
+### Contract for adapter authors
+
+Set the optional, read-only `HttpRequestLike.clientIdentity` on the normalized
+request **before** calling the registered `HttpRequestHandler`. Existing
+adapters may omit it; consumers must handle an undefined identity.
+
+| Field | What the adapter supplies |
+| --- | --- |
+| `peerIp` | The normalized IP of the immediate peer, obtained from the actual transport (`socket.remoteAddress` for Node HTTP and Express, `raw.socket.remoteAddress` for Fastify). |
+| `ip` | The normalized client IP. Use `peerIp` unless an explicitly trusted proxy provides a valid forwarding chain. |
+| `source` | `"socket"` when using the transport peer; `"proxy"` when using the validated forwarding chain. |
+
+Reuse the public `resolveHttpClientIdentity` helper to get the same validation
+and normalization as Core. Pass the address obtained from the socket, not
+`request.ip`. `trustProxy` must come from the adapter's deployment configuration
+and return true only for known proxies. Do not copy identity from request
+headers, parameters, or the body. If the socket has no valid peer, leave the
+field unset. Do not overwrite framework-native IP properties or raw headers.
+
+```ts
+import {
+  resolveHttpClientIdentity,
+  type HttpClientIdentityOptions,
+  type HttpRequestLike,
+} from "@xtaskjs/core";
+
+function attachClientIdentity(
+  request: HttpRequestLike, // The adapter's own normalized request object.
+  remoteAddress: string | undefined, // The underlying transport peer.
+  policy: HttpClientIdentityOptions = {},
+): void {
+  const identity = resolveHttpClientIdentity(
+    remoteAddress,
+    request.headers?.["x-forwarded-for"],
+    policy,
+  );
+  Object.defineProperty(request, "clientIdentity", {
+    value: identity ? Object.freeze(identity) : undefined,
+    enumerable: true,
+    configurable: true,
+  });
+}
+```
+
+When building an adapter, exercise the registered handler with direct traffic,
+a trusted proxy, an untrusted proxy, absent or invalid forwarding metadata,
+and an unavailable transport peer. Assert the complete identity, including
+`peerIp` and `source`, without changing the existing request data.
