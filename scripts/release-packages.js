@@ -7,7 +7,7 @@ const { spawnSync } = require("child_process");
 const workspaceRoot = path.resolve(__dirname, "..");
 const packagesRoot = path.join(workspaceRoot, "packages");
 const xtaskScope = "@xtaskjs/";
-const supportedCommands = new Set(["list", "pack", "publish", "version"]);
+const supportedCommands = new Set(["list", "pack", "pack-release", "publish", "version"]);
 const supportedVersionBumps = new Set(["patch", "minor", "major"]);
 
 function readJson(filePath) {
@@ -39,7 +39,7 @@ function collectWorkspacePackages() {
         name: manifest.name,
       };
     })
-    .filter((pkg) => typeof pkg.name === "string" && pkg.name.startsWith(xtaskScope));
+    .filter((pkg) => typeof pkg.name === "string" && pkg.name.startsWith(xtaskScope) && !pkg.manifest.private);
 
   const packageNames = new Set(packages.map((pkg) => pkg.name));
 
@@ -157,8 +157,8 @@ function runPackageCommand(command, pkg, extraArgs) {
     throw result.error;
   }
 
-  if (typeof result.status === "number" && result.status !== 0) {
-    process.exit(result.status);
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1);
   }
 }
 
@@ -328,6 +328,24 @@ function bumpPackageVersions(packages, bump) {
   }
 }
 
+function packRelease(packages, extraArgs, bump) {
+  if (bump || extraArgs.length !== 1 || !extraArgs[0] || !packages.length) {
+    throw new Error("Usage: node scripts/release-packages.js pack-release <new-directory>");
+  }
+  const destination = path.resolve(extraArgs[0]);
+  fs.mkdirSync(destination);
+  for (const [index, pkg] of packages.entries()) {
+    const directory = path.join(destination, String(index).padStart(4, "0"));
+    fs.mkdirSync(directory);
+    console.log(`\n==> Packing ${pkg.name} as release artifact ${index + 1}`);
+    runPackageCommand("pack", pkg, ["--pack-destination", directory]);
+    const files = fs.readdirSync(directory, { withFileTypes: true });
+    if (files.length !== 1 || !files[0].isFile() || !files[0].name.endsWith(".tgz")) {
+      throw new Error(`Expected exactly one tarball for ${pkg.name}.`);
+    }
+  }
+}
+
 function main() {
   const { command, extraArgs, bump } = parseArguments(process.argv.slice(2));
   const packages = sortPackages(collectWorkspacePackages());
@@ -340,6 +358,11 @@ function main() {
 
   if (command === "version") {
     bumpPackageVersions(packages, bump);
+    return;
+  }
+
+  if (command === "pack-release") {
+    packRelease(packages, extraArgs, bump);
     return;
   }
 

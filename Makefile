@@ -4,6 +4,10 @@
 export CONCURRENCY ?= 2
 export PACKAGE ?=
 export PACK_DIR ?= dist/npm
+export BUMP ?=
+export MAJOR ?=
+export MINOR ?=
+export PATCH ?=
 export FROM ?=
 export VERSION ?=
 export PREVIOUS_VERSION ?=
@@ -11,7 +15,7 @@ export OUT ?= release-notes.md
 export CONFIRM ?=
 
 .PHONY: help install lint lint-fix test test-samples test-watch coverage test-tools build \
-	audit check pack release-order release-notes publish-check publish release release-draft
+	audit check pack version-plan version-bump release-order release-notes publish-check publish release release-draft
 
 help: ## Show commands and their options (the default).
 	@printf '\n%s\n\n' 'xTaskJS | Run from the workspace root with Node.js 22 and pinned pnpm.'
@@ -52,9 +56,9 @@ coverage: ## Run workspace tests with coverage.
 	@printf '%s\n' '==> Running tests with coverage'
 	@pnpm run test:coverage "--concurrency=$$CONCURRENCY"
 
-test-tools: ## Test the audit gate and release-notes generator.
+test-tools: ## Test the audit gate and release helpers.
 	@printf '%s\n' '==> Testing audit and release tools'
-	@node --test scripts/security-audit.test.js scripts/release-notes.test.js
+	@node --test scripts/security-audit.test.js scripts/release-notes.test.js scripts/version-changed-packages.test.js
 
 build: ## Build the workspace packages.
 	@printf '%s\n' '==> Building workspace packages'
@@ -78,6 +82,12 @@ pack: build ## Build and create local npm tarballs in PACK_DIR (default: dist/np
 	@set -eu; mkdir -p -- "$$PACK_DIR"; dest=$$(cd -- "$$PACK_DIR" && pwd -P); \
 	printf '==> Packing npm tarballs into %s (no upload)\n' "$$dest"; \
 	pnpm run pack:packages --pack-destination "$$dest"
+
+version-plan: ## Preview bumped versions for changed packages (FROM required).
+	@node scripts/version-changed-packages.js
+
+version-bump: ## Apply version bumps locally (FROM and explicit bump levels required).
+	@node scripts/version-changed-packages.js --apply
 
 release-order: ## Print the packages in dependency order.
 	@printf '%s\n' '==> Listing package release order'

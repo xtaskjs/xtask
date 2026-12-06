@@ -1,6 +1,6 @@
 {
   "name": "@xtaskjs/mcp",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "MCP server builder integration for xtaskjs.",
   "author": "Javier Rodriguez Soler",
   "homepage": "https://xtaskjs.io",

@@ -1,6 +1,6 @@
 {
   "name": "@xtaskjs/mailer",
-  "version": "1.0.33",
+  "version": "2.0.0",
   "description": "Mailer integration for xtaskjs.",
   "author": "Javier Rodriguez Soler",
   "homepage": "https://xtaskjs.io",

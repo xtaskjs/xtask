@@ -103,11 +103,11 @@ Notes reflect **committed** package versions at `HEAD`. The output is written
 to `release-notes.md` (override with `OUT`); a successful run replaces it.
 
 - `make publish-check` runs the GitHub workflow with publishing turned off
-  (frozen install and audit, not a substitute for `make check`).
+  (frozen install, audit, build, and packing; no OIDC publish job).
 - `make publish CONFIRM=<full-commit-SHA>` requests the **real npm batch** via
   the existing workflow and its audit gate. Copy the full SHA from
   `git rev-parse HEAD`. Prepare unpublished versions for the entire batch and
-  configure the GitHub secret `NPM_TOKEN` first. The command checks that local
+  configure npm Trusted Publishing first. The command checks that local
   `HEAD` matches GitHub's `main`; keep `main` unchanged during dispatch and
   confirm the SHA and outcome in Actions. This does not bump versions.
 - `make release CONFIRM=draft FROM="$previous_commit" VERSION=2.0.0` creates
@@ -118,38 +118,30 @@ to `release-notes.md` (override with `OUT`); a successful run replaces it.
 
 No target commits or pushes your local changes.
 
-### 1. Sign in to npm and configure GitHub Actions
+### 1. Configure npm Trusted Publishing once
 
-1. Enable 2FA on your npm account and confirm you have publishing access
-   to the intended `@xtaskjs` packages. Run:
+In [npm package settings](https://docs.npmjs.com/trusted-publishers/), add
+a **GitHub Actions** trusted publisher for **each existing package** in
+the batch. Use these exact values:
 
-   ```bash
-   npm login --registry=https://registry.npmjs.org/
-   npm whoami --registry=https://registry.npmjs.org/
-   ```
+| npm field | Value |
+| --- | --- |
+| Organization or user | `xtaskjs` |
+| Repository | `xtask` |
+| Workflow filename | `publish.yml` |
+| Environment name | Leave blank |
+| Allowed actions | Enable direct `npm publish` |
 
-   Finish the login in the browser and complete 2FA if prompted. `whoami`
-   confirms your local identity, not package permissions. The local login
-   does not authenticate GitHub Actions. See [npm login](https://docs.npmjs.com/cli/v11/commands/npm-login/).
-2. In your npm account, create a short-lived
-   [granular access token](https://docs.npmjs.com/creating-and-viewing-access-tokens/)
-   with read/write access to the packages in the release batch. The current
-   workflow attempts all publishable workspace packages, so the token must
-   cover that batch. The non-interactive workflow needs **Bypass 2FA**
-   enabled on the token, if your package and organization policies allow
-   it. Keep 2FA on your account. If a target package disallows token-based
-   publication, stop rather than weakening its settings.
-3. In the GitHub repository, open **Settings > Secrets and variables >
-   Actions > New repository secret** and add the token as `NPM_TOKEN`.
-   [GitHub Actions secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
-   are separate from repository variables. Never commit a token or paste
-   it into a chat, a GitHub issue, or a terminal command recorded in
-   shell history. Rotate or revoke it when no longer needed.
+You need maintainer access and may be asked for 2FA when saving. Do not
+enable dist-tag management just for this workflow. The trusted-publisher
+setting is per npm package, not per GitHub repository.
 
-The current workflow passes `NPM_TOKEN` to pnpm as `NODE_AUTH_TOKEN`. It
-does **not** implement [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/).
-That would require separate changes to the GitHub workflow, the release
-helper's token preflight, and the npm package configuration.
+The GitHub workflow publishes with OIDC, without `NPM_TOKEN`,
+`NODE_AUTH_TOKEN`, or `npm whoami`. Local `npm login` cannot authenticate
+GitHub Actions. If you have an old publishing token, retire it once you
+have confirmed OIDC and checked that no other workflow still uses it.
+The legacy local `publish:packages` helper still requires token-based
+authentication; it is not used by GitHub Actions.
 
 ### 2. Prepare and verify the release
 
@@ -187,7 +179,39 @@ The production audit uses the pinned pnpm version, covers the workspace
 (including samples), and blocks publishing if it cannot run, emits invalid
 data or reports unapproved high/critical findings. Per-package CI reports
 are diagnostic, not a substitute for the gate. The release helper reruns
-the audit before its publish path; the audit has a two-minute timeout.
+the audit before its legacy local publish path; the audit has a two-minute timeout.
+GitHub builds and packs without OIDC permission. The separate publish job
+requires that job to pass and publishes its exact tarballs with npm.
+
+### Prepare versions only for changed packages
+
+Use a reviewed commit (or release tag) as `FROM` and commit the source
+changes before preparing versions. This first command only shows a plan:
+
+```bash
+make version-plan FROM="$previous_commit"
+make version-plan FROM="$previous_commit" BUMP=patch MAJOR="fastify-http config validation" MINOR=core
+make version-bump FROM="$previous_commit" BUMP=patch MAJOR="fastify-http config validation" MINOR=core
+```
+
+The version levels above are examples, not a release recommendation.
+`PATCH`, `MINOR`, and `MAJOR` accept package names separated by spaces or
+commas, with or without the `@xtaskjs/` scope. They override `BUMP`, which
+is optional; without it, assign a level to every package requiring a bump.
+Review changes in runtime compatibility before using a patch default.
+
+The plan compares `FROM` with `HEAD` for package source, TypeScript build
+configuration, and publish-relevant manifest changes. Version-only,
+test-only, documentation-only and root-only changes do not cause bumps.
+The script checks public npm versions; an unpublished version already
+prepared locally is left alone. Applying edits only the selected
+`package.json` version fields. It does not update dependency ranges,
+bump unchanged dependents, commit, tag, or publish. Review dependent
+packages separately when changing a public contract.
+
+The version commands do not make npm publishing selective: the existing
+`make publish` still publishes a batch of all publishable packages.
+Do not use it to release just the subset from this plan.
 
 ### 3. Publish through GitHub Actions
 
@@ -195,10 +219,11 @@ the audit before its publish path; the audit has a two-minute timeout.
    CI to pass for that commit.
 2. Open **Actions > Publish Packages > Run workflow**, select `main` and
    leave **Publish to npm** unchecked for the first run. This verifies the
-   audit and skips build and publish.
+   audit, build, and packing. It does not publish or test the npm trust link.
 3. When you are ready to release, run the workflow on that same reviewed
    revision with **Publish to npm** checked. It installs the frozen
-   lockfile, audits again, builds, then publishes in dependency order.
+   lockfile, audits again, builds and packs, then publishes in dependency
+   order using OIDC.
    A push of a tag matching `v*` also requests a real release; do not use
    tags for verification.
 4. Verify the exact version and intended dist-tag in npm, for example:
