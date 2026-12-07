@@ -20,7 +20,7 @@
     "fastify": "^5.12.2",
     "reflect-metadata": "^0.2.2",
     "sql.js": "^1.13.0",
-    "typeorm": "^0.3.28",
+    "typeorm": "^1.1.4",
     "@xtaskjs/config": "workspace:*",
     "zod": "^4.6.6"
   },
