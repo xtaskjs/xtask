@@ -21,7 +21,7 @@
     "@xtaskjs/validation": "workspace:*",
     "reflect-metadata": "^0.2.2",
     "sql.js": "^1.13.0",
-    "typeorm": "^0.3.28",
+    "typeorm": "^1.1.4",
     "zod": "^4.6.6",
     "@xtaskjs/config": "workspace:*"
   },

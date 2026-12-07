@@ -56,9 +56,9 @@
     "sql.js": "^1.13.0",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typeorm": "^0.3.27",
+    "typeorm": "^1.1.4",
     "typescript": "^5.9.2",
-    "vitest": "^4.1.7",
+    "vitest": "^5.1.2",
     "@vitest/coverage-v8": "^4.1.7"
   },
   "module": "dist/esm/index.js"
