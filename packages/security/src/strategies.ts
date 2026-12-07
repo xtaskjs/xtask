@@ -16,8 +16,14 @@ export const defaultBearerTokenExtractor = (request: any): string | null => {
     return null;
   }
 
-  const match = headerValue.match(/^Bearer\s+(.+)$/i);
-  return match?.[1] || null;
+  const prefix = headerValue.match(/^Bearer\s+/i);
+  if (!prefix) {
+    return null;
+  }
+
+  const remainder = headerValue.slice(prefix[0].length);
+  const token = remainder.match(/^(.+)$/);
+  return token?.[1] || null;
 };
 
 const decodeBase64Url = (value: string): Buffer => {
