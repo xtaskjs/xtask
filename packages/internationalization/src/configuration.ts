@@ -43,7 +43,7 @@ export const normalizeLocaleTag = (value?: string): string | undefined => {
   try {
     return Intl.getCanonicalLocales(normalizedValue)[0];
   } catch {
-    return normalizedValue;
+    return undefined;
   }
 };
 
@@ -88,7 +88,7 @@ export const registerInternationalizationLocale = (
     ...options,
     locale,
   };
-  registeredLocales.set(toLocaleLookupKey(locale)!, definition);
+  registeredLocales.set(toLocaleLookupKey(locale), definition);
   return definition;
 };
 
@@ -103,7 +103,7 @@ export const registerInternationalizationNamespace = (
   }
 
   const namespace = normalizeNamespace(options.namespace);
-  const key = toLocaleLookupKey(locale)!;
+  const key = toLocaleLookupKey(locale);
   const existingDefinition = registeredLocales.get(key);
   const definition: RegisteredInternationalizationLocaleOptions = {
     locale,
