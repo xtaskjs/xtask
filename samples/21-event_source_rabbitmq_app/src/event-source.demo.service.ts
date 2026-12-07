@@ -10,13 +10,15 @@ import {
 import { InjectQueueService, QueueService } from "@xtaskjs/queues";
 import { InjectRepository, Repository } from "@xtaskjs/typeorm";
 import { SchemaDto } from "@xtaskjs/validation";
+import { randomBytes } from "crypto";
 import { z } from "zod";
 import { RabbitMqAuditService } from "./rabbitmq-audit.service";
 import { UserAggregate } from "./user.aggregate";
 import { UserProjectionEntity } from "./user-projection.entity";
 
 const createUserId = (): string => {
-  return `user-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const secureSuffix = randomBytes(6).toString("base64url");
+  return `user-${Date.now().toString(36)}-${secureSuffix}`;
 };
 
 const serializeEvent = (event: EventEnvelope<any>) => ({
