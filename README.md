@@ -60,7 +60,7 @@ Use the [CLI guide](https://xtaskjs.io/documentation/cli) for scaffolding and ge
 
 ## Contribute
 
-Run `make help` for the workspace commands or `make check` for the full local check. Use [GitHub Issues](https://github.com/xtaskjs/xtask/issues) for bugs and feature requests. For security concerns, see the [repository security page](https://github.com/xtaskjs/xtask/security) rather than posting vulnerability details in a public issue.
+Read the [contributing guide](CONTRIBUTING.md) before you open an issue or a pull request. Run `make help` for the workspace commands or `make check` for the full local check. Use [GitHub Issues](https://github.com/xtaskjs/xtask/issues) for bugs and feature requests. For security concerns, see the [repository security page](https://github.com/xtaskjs/xtask/security) rather than posting vulnerability details in a public issue.
 
 ### Publishing workspace packages to npm
 
