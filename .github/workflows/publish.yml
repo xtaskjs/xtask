@@ -25,20 +25,20 @@ jobs:
       has_packages: ${{ steps.pack.outputs.has_packages }}
     env:
       BROWSER: none
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
+          package-manager-cache: false
 
       - name: Use pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -67,7 +67,7 @@ jobs:
           ${{ success() && steps.pack.outputs.has_packages == 'true' &&
           ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
           (github.event_name == 'workflow_dispatch' && inputs.publish == true)) }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: npm-release-tarballs
           path: ${{ runner.temp }}/xtaskjs-release
@@ -84,19 +84,19 @@ jobs:
       contents: read
       id-token: write
     env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       LC_ALL: C
     steps:
       - name: Use Node.js for npm Trusted Publishing
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
+          package-manager-cache: false
 
       - name: Use OIDC-capable npm
         run: npm install --global --ignore-scripts --registry=https://registry.npmjs.org/ npm@11.21.3
 
       - name: Download audited release tarballs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: npm-release-tarballs
           path: ${{ runner.temp }}/xtaskjs-release
