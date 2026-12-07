@@ -12,8 +12,13 @@ const mockLogger = {
   error: (_: string) => {},
 };
 
+const createdUserIds: string[] = [];
+const userIdPattern =
+  /^user-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 const mockEventSourceRepository = {
   create: (id: string) => {
+    createdUserIds.push(id);
     const agg = new UserAggregate();
     return agg;
   },
@@ -89,6 +94,12 @@ async function main() {
   assert.ok(Array.isArray(result.events));
   assert.ok(result.events.length > 0);
   assert.ok(typeof result.events[0].eventName === "string");
+
+  const secondResult = await demoService.registerUser(request);
+  assert.match(result.user.id, userIdPattern);
+  assert.match(secondResult.user.id, userIdPattern);
+  assert.notStrictEqual(result.user.id, secondResult.user.id);
+  assert.deepStrictEqual(createdUserIds, [result.user.id, secondResult.user.id]);
 
   await moduleRef.close();
   console.log("All tests passed!");
