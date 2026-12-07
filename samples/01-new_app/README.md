@@ -4,12 +4,16 @@ Node HTTP sample application using `@xtaskjs/core`.
 
 ## Run
 
+From the repository root, use Node.js 22 and the workspace version of pnpm.
+On Windows, run the commands in WSL.
+
 ```bash
-npm install
-npm start
+pnpm install --frozen-lockfile
+pnpm run build --filter=@xtaskjs/core --filter=@xtaskjs/config
+pnpm --filter 01-new_app start
 ```
 
-From this folder: `samples/01-new_app`.
+See the [workspace quick start](../../README.md#quick-start) for the full setup.
 
 ## Test URLs
 

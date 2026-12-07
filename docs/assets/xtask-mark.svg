@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 136 136">
+  <title>xTaskJS mark</title>
+  <rect x="2" y="2" width="132" height="132" rx="26" fill="#153764"/>
+  <g fill="none" stroke="#c5dd8b" stroke-width="4" stroke-linejoin="round" transform="translate(-28 -7) scale(.8)">
+    <polygon points="76,36 108,36 124,64 108,92 76,92 60,64"/>
+    <polygon points="126,54 158,54 174,82 158,110 126,110 110,82"/>
+    <polygon points="76,92 108,92 124,120 108,148 76,148 60,120"/>
+  </g>
+</svg>
