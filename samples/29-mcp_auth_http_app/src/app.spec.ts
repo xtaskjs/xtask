@@ -1,5 +1,7 @@
 import "reflect-metadata";
 import assert from "assert";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createAuthSampleRuntime } from "./runtime";
 import { createAuthenticatedMcpHttpServer } from "./server";
 
@@ -17,6 +19,26 @@ const postJson = async (
     body: JSON.stringify(body),
   });
 };
+
+async function testAuthenticatedSession(url: string, token: string) {
+  const client = new Client({ name: "auth-test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { authorization: "Bearer " + token } },
+  });
+
+  try {
+    await client.connect(transport);
+    const tools = await client.listTools();
+    assert.ok(tools.tools.some((tool) => tool.name === "whoami"));
+    const result = await client.callTool({ name: "whoami" });
+    assert.ok(Array.isArray(result.content));
+    const text = result.content.find((item) => item.type === "text");
+    assert.ok(text && text.type === "text");
+    assert.strictEqual(JSON.parse(text.text).role, "authenticated-client");
+  } finally {
+    await client.close();
+  }
+}
 
 async function testBearerMode() {
   const runtime = await createAuthSampleRuntime();
@@ -37,6 +59,7 @@ async function testBearerMode() {
 
     const authorized = await postJson(`${server.url}${server.path}`, {}, "sample-bearer-token");
     assert.strictEqual(authorized.status, 400);
+    await testAuthenticatedSession(`${server.url}${server.path}`, "sample-bearer-token");
   } finally {
     await server.close();
     await runtime.app.close();
@@ -79,6 +102,7 @@ async function testOAuthMode() {
 
     const authorized = await postJson(`${server.url}${server.path}`, {}, tokenBody.access_token);
     assert.strictEqual(authorized.status, 400);
+    await testAuthenticatedSession(`${server.url}${server.path}`, tokenBody.access_token);
   } finally {
     await server.close();
     await runtime.app.close();
