@@ -226,6 +226,35 @@ const loadMqttLibrary = (customLibrary?: MqttLibraryLike): MqttLibraryLike => {
   }
 };
 
+const redactBrokerUrl = (brokerUrl: string): string => {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(brokerUrl);
+  } catch {
+    return "[invalid broker URL]";
+  }
+
+  let redacted = false;
+  if (parsedUrl.username || parsedUrl.password) {
+    parsedUrl.username = "redacted";
+    parsedUrl.password = "redacted";
+    redacted = true;
+  }
+
+  for (const [name] of parsedUrl.searchParams) {
+    const isSensitiveParameter =
+      /^(?:password|passwd|pass|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|api[_-]?key|apikey|authorization)$/i.test(
+        name
+      );
+    if (isSensitiveParameter) {
+      parsedUrl.searchParams.set(name, "redacted");
+      redacted = true;
+    }
+  }
+
+  return redacted ? parsedUrl.toString() : brokerUrl;
+};
+
 const escapeRegExp = (value: string): string => {
   return value.replace(/[|\\{}()[\]^$+?.]/g, "\\$&");
 };
@@ -374,7 +403,9 @@ export const createRabbitMqTransport = (
   const transportName = options.transportName || "rabbitmq";
   const hookContextBase: RabbitMqTransportHookContext = {
     transportName,
-    url: options.urls?.length ? options.urls : options.url || "amqp://localhost",
+    url: options.urls?.length
+      ? options.urls.map(redactBrokerUrl)
+      : redactBrokerUrl(options.url || "amqp://localhost"),
   };
   let connection: any;
   let channel: any;
@@ -668,7 +699,7 @@ export const createMqttTransport = (
   const transportName = options.transportName || "mqtt";
   const hookContextBase: MqttTransportHookContext = {
     transportName,
-    brokerUrl: options.brokerUrl || "mqtt://localhost",
+    brokerUrl: redactBrokerUrl(options.brokerUrl || "mqtt://localhost"),
   };
   let client: any = options.client;
   let clientListenersAttached = false;

@@ -3,6 +3,86 @@ import { describe, expect, test } from "vitest";
 import { createMqttTransport, createRabbitMqTransport } from "../src";
 
 describe("broker transport helpers", () => {
+  test("RabbitMQ connection keeps credentials private in hook context", async () => {
+    const brokerUrl = new URL("amqp://broker.example:5672/orders?token=abc&heartbeat=30");
+    brokerUrl.username = "user";
+    brokerUrl.password = "secret";
+    const url = brokerUrl.toString();
+    const hookUrls: Array<string | string[] | undefined> = [];
+    let connectedUrl: string | string[] | undefined;
+    const transport = createRabbitMqTransport({
+      url,
+      onConnect: ({ url: hookUrl }) => {
+        hookUrls.push(hookUrl);
+      },
+      amqp: {
+        connect: async (target) => {
+          connectedUrl = target;
+          return {
+            createChannel: async () => ({
+              close: async () => undefined,
+            }),
+            close: async () => undefined,
+          };
+        },
+      },
+    });
+
+    await transport.connect?.();
+
+    expect(connectedUrl).toBe(url);
+    const expectedUrl = new URL("amqp://broker.example:5672/orders?token=abc&heartbeat=30");
+    expectedUrl.username = "redacted";
+    expectedUrl.password = "redacted";
+    expectedUrl.searchParams.set("token", "redacted");
+    expect(hookUrls).toEqual([expectedUrl.toString()]);
+    await transport.disconnect?.();
+  });
+
+  test("MQTT connection keeps credentials private in hook context", async () => {
+    const parsedBrokerUrl = new URL("mqtt://broker.example:1883/");
+    parsedBrokerUrl.username = "user";
+    parsedBrokerUrl.password = "secret";
+    parsedBrokerUrl.searchParams.set("password", "secret");
+    parsedBrokerUrl.searchParams.set("api_key", "secret");
+    const brokerUrl = parsedBrokerUrl.toString();
+    let connectedUrl: string | undefined;
+    let connectListener: (() => void) | undefined;
+    let hookBrokerUrl: string | undefined;
+    const transport = createMqttTransport({
+      brokerUrl,
+      onConnect: ({ brokerUrl: hookUrl }) => {
+        hookBrokerUrl = hookUrl;
+      },
+      mqtt: {
+        connect: (target) => {
+          connectedUrl = target;
+          return {
+            connected: true,
+            on: (event: string, listener: () => void) => {
+              if (event === "connect") {
+                connectListener = listener;
+              }
+            },
+            end: (_force: boolean, _options: any, callback: () => void) => callback(),
+          };
+        },
+      },
+    });
+
+    await transport.connect?.();
+    connectListener?.();
+
+    expect(connectedUrl).toBe(brokerUrl);
+    const expectedBrokerUrl = new URL("mqtt://broker.example:1883/");
+    expectedBrokerUrl.username = "redacted";
+    expectedBrokerUrl.password = "redacted";
+    expectedBrokerUrl.searchParams.set("password", "redacted");
+    expectedBrokerUrl.searchParams.set("api_key", "redacted");
+    expect(hookBrokerUrl).toBe(expectedBrokerUrl.toString());
+    await transport.disconnect?.();
+  });
+
   test("createRabbitMqTransport publishes and consumes through an AMQP channel", async () => {
     const consumed: any[] = [];
     const assertedQueues: string[] = [];
