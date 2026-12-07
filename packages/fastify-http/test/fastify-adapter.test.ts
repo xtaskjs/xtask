@@ -315,6 +315,23 @@ describe("FastifyAdapter", () => {
       expect(response.body).toBe("Not Found");
     });
 
+    it("rejects dotfiles and encoded traversal paths", async () => {
+      fs.writeFileSync(path.join(publicPath, ".env"), "private");
+      fs.writeFileSync(path.join(tempRoot, "secret.txt"), "private");
+      register(new FastifyAdapter(app, { staticFiles: { publicPath, urlPrefix: "/assets" } }));
+
+      for (const url of [
+        "/assets/.env",
+        "/assets/%252e%252e/secret.txt",
+        "/assets/%2e%2e%2fsecret.txt",
+      ]) {
+        const response = await app.inject(url);
+        expect(response.statusCode, url).toBe(404);
+        expect(response.body).toBe("Not Found");
+        expect(response.body).not.toContain("private");
+      }
+    });
+
     it("does not serve assets from a replacement root until reconfigured", async () => {
       register(new FastifyAdapter(app, { staticFiles: { publicPath, urlPrefix: "/assets" } }));
       fs.renameSync(publicPath, path.join(tempRoot, "old-public"));
