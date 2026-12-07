@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "async_hooks";
-import { Container } from "@xtaskjs/core";
+import { type Container } from "@xtaskjs/core";
 import {
   getInternationalizationConfiguration,
   getRegisteredInternationalizationFormatters,
@@ -11,13 +11,13 @@ import {
 } from "./configuration";
 import { InternationalizationService } from "./internationalization.service";
 import {
-  InternationalizationRequestContext,
-  InternationalizationResolvedContext,
-  InternationalizationNamespaceLoader,
-  TranslationDictionary,
-  InternationalizationFormatter,
-  RegisteredInternationalizationLocaleOptions,
-  RegisteredInternationalizationOptions,
+  type InternationalizationRequestContext,
+  type InternationalizationResolvedContext,
+  type InternationalizationNamespaceLoader,
+  type TranslationDictionary,
+  type InternationalizationFormatter,
+  type RegisteredInternationalizationLocaleOptions,
+  type RegisteredInternationalizationOptions,
 } from "./types";
 import {
   getInternationalizationLifecycleToken,
@@ -80,7 +80,10 @@ const parseAcceptLanguage = (value?: string): string[] => {
         quality: Number.isFinite(quality) ? quality : 0,
       };
     })
-    .filter((candidate) => candidate.locale.length > 0 && candidate.locale !== "*")
+    .filter(
+      (candidate) =>
+        candidate.locale.length > 0 && candidate.locale !== "*" && candidate.quality > 0
+    )
     .sort((left, right) => right.quality - left.quality)
     .map((candidate) => candidate.locale);
 };
@@ -111,7 +114,7 @@ export class InternationalizationLifecycleManager {
     this.configuration = getInternationalizationConfiguration();
     this.locales = new Map(
       getRegisteredInternationalizationLocales().map((definition) => [
-        toLocaleLookupKey(definition.locale)!,
+        toLocaleLookupKey(definition.locale),
         definition,
       ])
     );
@@ -159,7 +162,7 @@ export class InternationalizationLifecycleManager {
 
   getLocaleDefinition(locale?: string): RegisteredInternationalizationLocaleOptions | undefined {
     const resolvedLocale = this.resolveLocale(locale);
-    const exactMatch = this.locales.get(toLocaleLookupKey(resolvedLocale)!);
+    const exactMatch = this.locales.get(toLocaleLookupKey(resolvedLocale));
     if (exactMatch) {
       return exactMatch;
     }
@@ -184,7 +187,7 @@ export class InternationalizationLifecycleManager {
     ].filter((value): value is string => typeof value === "string" && value.length > 0);
 
     for (const candidate of candidates) {
-      const exactMatch = this.locales.get(toLocaleLookupKey(candidate)!);
+      const exactMatch = this.locales.get(toLocaleLookupKey(candidate));
       if (exactMatch) {
         return exactMatch.locale;
       }
@@ -254,7 +257,7 @@ export class InternationalizationLifecycleManager {
       return undefined;
     }
 
-    const lookupKey = toLocaleLookupKey(resolvedLocale)!;
+    const lookupKey = toLocaleLookupKey(resolvedLocale);
     const localeNamespaces = this.loadedNamespaces.get(lookupKey) || new Map<string, TranslationDictionary>();
     localeNamespaces.set(normalizedNamespace, translations);
     this.loadedNamespaces.set(lookupKey, localeNamespaces);

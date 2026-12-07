@@ -15,6 +15,7 @@ import {
   getInternationalizationLifecycleToken,
   getInternationalizationServiceToken,
   initializeInternationalizationIntegration,
+  normalizeLocaleTag,
   registerInternationalizationFormatter,
   registerInternationalizationLocale,
   registerInternationalizationLocaleResolver,
@@ -114,6 +115,71 @@ describe("@xtaskjs/internationalization integration", () => {
         expect(serviceByName.t("checkout.total", { params: { amount: formattedCurrency } })).toBe(
           `Total: ${formattedCurrency}`
         );
+      }
+    );
+  });
+
+  test("normalizes valid locales and falls back for invalid or unacceptable request locales", async () => {
+    configureInternationalization({
+      defaultLocale: "en-US",
+      fallbackLocale: "en-US",
+    });
+    registerInternationalizationLocale({
+      locale: "en-US",
+      translations: {
+        greeting: "Hello",
+        fallback: "Fallback greeting",
+      },
+    });
+    registerInternationalizationLocale({
+      locale: "es-ES",
+      translations: {
+        greeting: "Hola",
+      },
+    });
+
+    expect(normalizeLocaleTag(" es-es ")).toBe("es-ES");
+    expect(normalizeLocaleTag("en_US")).toBeUndefined();
+    expect(() => registerInternationalizationLocale({ locale: "en_US" })).toThrow();
+
+    const container = new Container();
+    await initializeInternationalizationIntegration(container);
+    const service = container.getByName<InternationalizationService>(getInternationalizationServiceToken());
+
+    await runWithInternationalizationContext(
+      {
+        headers: {
+          "accept-language": "es-ES;q=0,en-US;q=1",
+        },
+      },
+      async () => {
+        expect(service.getCurrentLocale()).toBe("en-US");
+        expect(service.t("greeting")).toBe("Hello");
+      }
+    );
+
+    await runWithInternationalizationContext(
+      {
+        headers: {
+          "x-locale": "es-MX",
+        },
+      },
+      async () => {
+        expect(service.getCurrentLocale()).toBe("es-ES");
+        expect(service.t("greeting")).toBe("Hola");
+        expect(service.t("fallback")).toBe("Fallback greeting");
+      }
+    );
+
+    await runWithInternationalizationContext(
+      {
+        headers: {
+          "x-locale": "en_US",
+        },
+      },
+      async () => {
+        expect(service.getCurrentLocale()).toBe("en-US");
+        expect(service.t("greeting")).toBe("Hello");
       }
     );
   });

@@ -54,7 +54,7 @@
   "pnpm": {
     "overrides": {
       "tar": ">=7.5.11",
-      "esbuild": ">=0.25.0",
+      "vite>esbuild": ">=0.28.1",
       "@tootallnate/once": ">=2.0.1",
       "vite": "$vite",
       "vite@8>postcss": "^8.5.18",
@@ -67,6 +67,7 @@
       "cross-spawn@7": "^7.1.1",
       "express@5>body-parser": "^2.4.0",
       "ws@8": "^8.23.0",
+      "@whiskeysockets/baileys>music-metadata": "^11.16.0",
       "socket.io@4>engine.io": "~6.6.13",
       "socket.io@4>socket.io-parser": "~4.2.7",
       "express@5>proxy-addr": "^2.0.8",
