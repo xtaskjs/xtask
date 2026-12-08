@@ -1,17 +1,16 @@
 import {
-  CurrencyFormatOptions,
-  DateFormatOptions,
-  InternationalizationFormatter,
-  PluralTranslation,
-  RegisteredInternationalizationLocaleOptions,
-  TranslateOptions,
-  TranslationDictionary,
-  TranslationValue,
+  type CurrencyFormatOptions,
+  type DateFormatOptions,
+  type InternationalizationFormatter,
+  type PluralTranslation,
+  type RegisteredInternationalizationLocaleOptions,
+  type TranslateOptions,
+  type TranslationDictionary,
+  type TranslationValue,
 } from "./types";
 import { getInternationalizationLifecycleManager } from "./lifecycle";
 
 const PLURAL_CATEGORIES = new Set(["zero", "one", "two", "few", "many", "other"]);
-const INTERPOLATION_EXPRESSION = /\{\{\s*([^}]+?)\s*\}\}/g;
 const BUILT_IN_FORMATTERS = new Set(["number", "currency", "date", "datetime"]);
 
 const resolvePath = (
@@ -95,6 +94,41 @@ const parseInterpolation = (expression: string): ParsedInterpolation | undefined
     formatter,
     formatterOptions,
   };
+};
+
+const replaceInterpolations = (
+  template: string,
+  render: (expression: string) => string
+): string => {
+  const parts: string[] = [];
+  let literalStart = 0;
+  let searchFrom = 0;
+
+  while (searchFrom < template.length) {
+    const opening = template.indexOf("{{", searchFrom);
+    if (opening === -1) {
+      break;
+    }
+
+    const expressionStart = opening + 2;
+    const closing = template.indexOf("}", expressionStart);
+    if (closing === -1) {
+      break;
+    }
+
+    // Only the first closing brace can end this expression. Do not rescan its contents.
+    searchFrom = closing + 1;
+    if (closing === expressionStart || template[searchFrom] !== "}") {
+      continue;
+    }
+
+    parts.push(template.slice(literalStart, opening));
+    parts.push(render(template.slice(expressionStart, closing)));
+    searchFrom++;
+    literalStart = searchFrom;
+  }
+
+  return parts.length === 0 ? template : parts.join("") + template.slice(literalStart);
 };
 
 const parseTranslationKey = (
@@ -380,7 +414,7 @@ export class InternationalizationService {
     locale: string,
     params: Record<string, any>
   ): string {
-    return template.replace(INTERPOLATION_EXPRESSION, (_match, expression: string) => {
+    return replaceInterpolations(template, (expression) => {
       const parsed = parseInterpolation(expression);
       if (!parsed) {
         return "";
