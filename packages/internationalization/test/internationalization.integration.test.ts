@@ -211,6 +211,34 @@ describe("@xtaskjs/internationalization integration", () => {
     expect(service.t("inbox.messages", { count: 4 })).toBe("4 messages");
   });
 
+  test("preserves literal text and renders adjacent, nested and missing parameters", async () => {
+    configureInternationalization({
+      defaultLocale: "en-US",
+      fallbackLocale: "en-US",
+    });
+    registerInternationalizationLocale({
+      locale: "en-US",
+      translations: {
+        plain: "No interpolation",
+        greeting: "Hi {{ person.name }}{{suffix}}!{{ missing }}",
+        literal: "Keep {{}} and {{example} but replace {{ person.name }}.",
+        unfinished: "Hi {{person.name}}; example: {{name",
+        whitespace: "Left{{ \t\n }}right",
+      },
+    });
+
+    const container = new Container();
+    await initializeInternationalizationIntegration(container);
+    const service = container.getByName<InternationalizationService>(getInternationalizationServiceToken());
+    const options = { params: { person: { name: "Ada" }, suffix: "$&" } };
+
+    expect(service.t("plain", options)).toBe("No interpolation");
+    expect(service.t("greeting", options)).toBe("Hi Ada$&!");
+    expect(service.t("literal", options)).toBe("Keep {{}} and {{example} but replace Ada.");
+    expect(service.t("unfinished", options)).toBe("Hi Ada; example: {{name");
+    expect(service.t("whitespace", options)).toBe("Leftright");
+  });
+
   test("supports custom interpolation formatters", async () => {
     configureInternationalization({
       defaultLocale: "en-US",
