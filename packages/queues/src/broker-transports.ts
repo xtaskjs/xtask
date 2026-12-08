@@ -2,13 +2,13 @@ import { createRequire } from "module";
 import { join } from "path";
 import {
   QueueConsumerPolicy,
-  QueueHeaders,
-  QueueMatchPattern,
-  QueueSubscriptionDefinition,
-  QueueSubscriptionHandle,
-  QueueSubscriptionMessage,
-  QueueTransport,
-  QueueTransportMessage,
+  type QueueHeaders,
+  type QueueMatchPattern,
+  type QueueSubscriptionDefinition,
+  type QueueSubscriptionHandle,
+  type QueueSubscriptionMessage,
+  type QueueTransport,
+  type QueueTransportMessage,
 } from "./types";
 
 type RabbitMqLibraryLike = {
@@ -303,12 +303,21 @@ const matchPattern = (
   return new RegExp(`^${expression}$`).test(queue);
 };
 
+const trimTrailingTopicSeparators = (prefix: string): string => {
+  let end = prefix.length;
+  while (end > 0 && prefix[end - 1] === "/") {
+    end--;
+  }
+
+  return prefix.slice(0, end);
+};
+
 const withTopicPrefix = (topic: string, prefix?: string): string => {
   if (!prefix) {
     return topic;
   }
 
-  const normalizedPrefix = prefix.replace(/\/+$/, "");
+  const normalizedPrefix = trimTrailingTopicSeparators(prefix);
   const normalizedTopic = topic.replace(/^\/+/, "");
   return `${normalizedPrefix}/${normalizedTopic}`;
 };
@@ -318,7 +327,7 @@ const stripTopicPrefix = (topic: string, prefix?: string): string => {
     return topic;
   }
 
-  const normalizedPrefix = prefix.replace(/\/+$/, "");
+  const normalizedPrefix = trimTrailingTopicSeparators(prefix);
   const expectedPrefix = `${normalizedPrefix}/`;
   return topic.startsWith(expectedPrefix) ? topic.slice(expectedPrefix.length) : topic;
 };

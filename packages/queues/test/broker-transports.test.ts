@@ -228,7 +228,11 @@ describe("broker transport helpers", () => {
     await transport.disconnect?.();
   });
 
-  test("createMqttTransport publishes exact topics and locally filters regex subscriptions", async () => {
+  test.each([
+    { topicPrefix: "xtask", publishTopic: "orders/created" },
+    { topicPrefix: "xtask/", publishTopic: "/orders/created" },
+    { topicPrefix: "xtask///", publishTopic: "/orders/created" },
+  ])("MQTT preserves publication and regex subscriptions with prefix $topicPrefix", async ({ topicPrefix, publishTopic }) => {
     const published: Array<{ topic: string; payload: string }> = [];
     const subscribedTopics: Array<{ topic: string; options: any }> = [];
     const hookEvents: string[] = [];
@@ -264,7 +268,7 @@ describe("broker transport helpers", () => {
     const transport = createMqttTransport({
       transportName: "mqtt-primary",
       client,
-      topicPrefix: "xtask",
+      topicPrefix,
       patternSubscriptionTopic: "orders/#",
       qos: 1,
       subscribeQos: 2,
@@ -283,7 +287,7 @@ describe("broker transport helpers", () => {
       },
     });
 
-    await transport.publish("orders/created", {
+    await transport.publish(publishTopic, {
       queue: "orders/created",
       transportName: "mqtt",
       payload: { id: "301" },
