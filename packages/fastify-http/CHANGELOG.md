@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## Unreleased
+
+- Limit requests to dedicated Fastify static mounts by default. See the README for proxy deployment and legacy root-mount guidance.
+
 ## 1.0.25 (2026-04-06)
 
 **Note:** Version bump only for package @xtaskjs/fastify-http

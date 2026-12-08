@@ -83,6 +83,26 @@ even when they point to other public files. The configured root itself
 cannot be a symbolic link. Rejected paths get the same response as a
 missing asset under the dedicated mount.
 
+### Static request limits
+
+Dedicated mounts (for example `/assets`) allow 300 GET requests per socket
+peer within 60 seconds by default. Missing assets count toward the same quota.
+A limited response is `429 Too Many Requests` with `Retry-After` in seconds
+and `Cache-Control: no-store`. The limit does not affect controller requests
+or native Fastify routes that take precedence over the adapter.
+
+Use `staticFiles.rateLimit: { max: 120, timeWindowMs: 60_000 }` to tune the
+quota. Counters live in the application process. Behind a reverse proxy,
+clients can share its socket address; forwarded headers are not used by this
+limiter. For per-client limits at a trusted proxy or CDN, enforce the limit
+there, prevent direct access to the origin, and set
+`staticFiles.rateLimit: false` to avoid counting the proxy as one client.
+Do not disable the adapter's limit on an unprotected public origin.
+
+The legacy `/` mount has no adapter-level static quota because asset misses
+can be ordinary controller requests. Migrate to a dedicated mount for
+adapter-level limiting, or enforce the policy at the trusted edge.
+
 ### Migrate from implicit static serving
 
 1. Set `staticFiles.publicPath` to the absolute path of your existing public

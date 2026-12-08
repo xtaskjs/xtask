@@ -2,6 +2,7 @@ import { FastifyAdapter } from "../src/fastify-adapter";
 import { FastifyStaticFilesOptions, HttpRequestHandler, view } from "../src/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fastify from "fastify";
+import rateLimit from "@fastify/rate-limit";
 import { trustedHtml } from "../src";
 import fs from "fs";
 import os from "os";
@@ -292,6 +293,52 @@ describe("FastifyAdapter", () => {
       expect((await app.inject("/assets-other/app.css")).body).toBe("Controller: /assets-other/app.css");
       expect((await app.inject({ method: "POST", url: "/assets/app.css" })).body)
         .toBe("Controller: /assets/app.css");
+    });
+
+    it("limits a dedicated mount without consuming controller or native-route quotas", async () => {
+      app.register(rateLimit, { global: false, max: 1 });
+      app.get("/assets/native.css", async () => "Native route");
+      const handler = register(new FastifyAdapter(app, {
+        staticFiles: {
+          publicPath,
+          urlPrefix: "/assets/",
+          rateLimit: { max: 2, timeWindowMs: 60_000 },
+        },
+      }));
+
+      expect((await app.inject("/assets/app.css?v=1")).statusCode).toBe(200);
+      expect((await app.inject("/assets/missing.css")).statusCode).toBe(404);
+
+      const limited = await app.inject("/assets/app.css");
+      expect(limited.statusCode).toBe(429);
+      expect(limited.headers["cache-control"]).toBe("no-store");
+      expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
+      expect(handler).not.toHaveBeenCalled();
+
+      expect((await app.inject({ url: "/assets/app.css", remoteAddress: "192.0.2.10" })).body).toBe(css);
+      expect((await app.inject("/assets/native.css")).body).toBe("Native route");
+      expect((await app.inject("/assets-other/app.css")).body).toBe("Controller: /assets-other/app.css");
+      expect((await app.inject({ method: "POST", url: "/assets/app.css" })).body)
+        .toBe("Controller: /assets/app.css");
+    });
+
+    it("accepts an explicit upstream-only policy without installing the static limiter", async () => {
+      const addHook = vi.spyOn(app, "addHook");
+      register(new FastifyAdapter(app, {
+        staticFiles: { publicPath, urlPrefix: "/assets", rateLimit: false },
+      }));
+      expect(addHook).not.toHaveBeenCalled();
+      expect((await app.inject("/assets/app.css")).body).toBe(css);
+    });
+
+    it("rejects invalid limits and does not apply the static policy to the root mount", () => {
+      for (const rateLimit of [{ max: 0 }, { max: 1.5 }, { timeWindowMs: -1 }, { timeWindowMs: Infinity }]) {
+        expect(() => new FastifyAdapter(app, { staticFiles: { publicPath, urlPrefix: "/assets", rateLimit } }))
+          .toThrow(/positive integers/);
+      }
+      expect(() => new FastifyAdapter(app, {
+        staticFiles: { publicPath, urlPrefix: "/", rateLimit: { max: 10 } },
+      })).toThrow(/dedicated URL mount/);
     });
 
     it("rejects a symbolic link as the configured asset root", () => {

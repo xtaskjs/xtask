@@ -10,6 +10,8 @@ import {
 } from "./types";
 import { createFileViewRenderer } from "./file-views";
 import send from "@fastify/send";
+import rateLimit from "@fastify/rate-limit";
+import fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { lstatSync, realpathSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import path from "path";
@@ -17,6 +19,7 @@ import path from "path";
 const SUPPORTED_METHODS: HttpMethod[] = ["GET", "POST", "PATCH", "DELETE"];
 const DEFAULT_VIEWS_FOLDER = "views";
 const DEFAULT_FILE_EXTENSION = ".html";
+const DEFAULT_STATIC_RATE_LIMIT = { max: 300, timeWindowMs: 60_000 };
 
 const appendQueryValue = (
   target: Record<string, any>,
@@ -133,7 +136,9 @@ export class FastifyAdapter implements HttpAdapter {
     device: number;
     inode: number;
     mount: string;
+    rateLimit?: { max: number; timeWindowMs: number };
   };
+  private checkStaticRateLimit?: ReturnType<FastifyInstance["createRateLimit"]>;
   private readonly renderFileView: ReturnType<typeof createFileViewRenderer>;
 
   constructor(app: any, options?: FastifyAdapterOptions) {
@@ -162,6 +167,23 @@ export class FastifyAdapter implements HttpAdapter {
         urlPrefix.split("/").some((segment) => segment === "." || segment === "..")) {
         throw new Error("Fastify staticFiles.urlPrefix must be an explicit absolute URL mount");
       }
+      const mount = urlPrefix.replace(/\/$/, "") || "/";
+      const policy = staticFiles.rateLimit;
+      let staticRateLimit: { max: number; timeWindowMs: number } | undefined;
+      if (policy !== false && (mount !== "/" || policy !== undefined)) {
+        if (mount === "/") {
+          throw new Error('Fastify staticFiles.rateLimit requires a dedicated URL mount, not "/"');
+        }
+        if (policy !== undefined && (!policy || typeof policy !== "object" || Array.isArray(policy))) {
+          throw new Error("Fastify staticFiles.rateLimit must be an options object or false");
+        }
+        const { max = DEFAULT_STATIC_RATE_LIMIT.max, timeWindowMs = DEFAULT_STATIC_RATE_LIMIT.timeWindowMs } = policy ?? {};
+        if (!Number.isSafeInteger(max) || max <= 0 ||
+          !Number.isSafeInteger(timeWindowMs) || timeWindowMs <= 0) {
+          throw new Error("Fastify staticFiles.rateLimit max and timeWindowMs must be positive integers");
+        }
+        staticRateLimit = { max, timeWindowMs };
+      }
       const configuredRoot = path.resolve(publicPath);
       try {
         const directory = lstatSync(configuredRoot);
@@ -174,7 +196,8 @@ export class FastifyAdapter implements HttpAdapter {
           root,
           device: directory.dev,
           inode: directory.ino,
-          mount: urlPrefix.replace(/\/$/, "") || "/",
+          mount,
+          rateLimit: staticRateLimit,
         };
       } catch {
         throw new Error("Fastify staticFiles.publicPath must be an existing directory, not a symbolic link");
@@ -194,6 +217,16 @@ export class FastifyAdapter implements HttpAdapter {
     const { mount } = config;
     if (mount !== "/" && pathname !== mount && !pathname.startsWith(mount + "/")) {
       return false;
+    }
+
+    if (this.checkStaticRateLimit) {
+      const result = await this.checkStaticRateLimit(request);
+      if (result.isAllowed === false && result.isExceeded) {
+        reply.header("Retry-After", String(Math.max(1, result.ttlInSeconds)));
+        reply.header("Cache-Control", "no-store");
+        reply.code(429).send("Too Many Requests");
+        return true;
+      }
     }
 
     const notFound = (): boolean => {
@@ -308,6 +341,25 @@ export class FastifyAdapter implements HttpAdapter {
   }
 
   registerRequestHandler(handler: HttpRequestHandler): void {
+    const policy = this.staticConfig?.rateLimit;
+    if (policy) {
+      // A private, non-listening instance prevents an application's own plugin
+      // decorators and quotas from leaking into the static policy.
+      const limiter = fastify();
+      limiter.register(rateLimit, {
+        global: false,
+        max: policy.max,
+        timeWindow: policy.timeWindowMs,
+        keyGenerator: (request: FastifyRequest) => request.raw.socket.remoteAddress || "unknown",
+      });
+      this.app.addHook("onReady", async () => {
+        await limiter.ready();
+        this.checkStaticRateLimit = limiter.createRateLimit();
+      });
+      this.app.addHook("onClose", async () => {
+        await limiter.close();
+      });
+    }
     this.app.route({
       method: ["GET", "POST", "PATCH", "DELETE"],
       url: "*",

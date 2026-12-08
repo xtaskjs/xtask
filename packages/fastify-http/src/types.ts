@@ -79,6 +79,13 @@ export interface FastifyTemplateEngineOptions {
   nativeRender?: (res: HttpResponseLike, template: string, model: Record<string, any>) => Promise<any>;
 }
 
+export interface FastifyStaticRateLimitOptions {
+  /** Requests allowed per socket peer in a window. Defaults to 300. */
+  max?: number;
+  /** Window in milliseconds. Defaults to 60,000. */
+  timeWindowMs?: number;
+}
+
 /** Static files are disabled unless an asset root and URL mount are supplied. */
 export type FastifyStaticFilesOptions =
   | { enabled: false; publicPath?: string; urlPrefix?: string }
@@ -88,6 +95,8 @@ export type FastifyStaticFilesOptions =
       publicPath: string;
       /** Absolute URL mount, for example "/assets". */
       urlPrefix: string;
+      /** Dedicated mounts limit requests by default. Use false when an upstream limiter owns this policy. */
+      rateLimit?: false | FastifyStaticRateLimitOptions;
     };
 
 export interface FastifyAdapterOptions {

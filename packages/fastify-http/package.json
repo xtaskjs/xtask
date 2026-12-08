@@ -43,6 +43,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@fastify/rate-limit": "^11.3.0",
     "@fastify/send": "^4.2.1",
     "@xtaskjs/common": "workspace:^",
     "parse5": "^7.3.0"
