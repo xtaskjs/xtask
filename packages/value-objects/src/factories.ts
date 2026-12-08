@@ -4,9 +4,9 @@ import { Service } from "@xtaskjs/core";
 
 import { looksLikeJsonString, parseJsonValue, toPlainValue } from "./converters";
 import {
-    ValueObjectFactory,
-    ValueObjectFactoryProviderOptions,
-    ValueObjectStaticFactory,
+    type ValueObjectFactory,
+    type ValueObjectFactoryProviderOptions,
+    type ValueObjectStaticFactory,
 } from "./types";
 
 const FACTORY_TARGET_KEY = Symbol("xtaskjs:value-object-factory:target");
@@ -17,6 +17,7 @@ const instantiateValueObject = <TValueObject>(
     value: unknown,
     fallback: () => TValueObject
 ): TValueObject => {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- .call below preserves the factory receiver.
     const candidate = type[method];
     if (typeof candidate === "function") {
         return candidate.call(type, value);
@@ -27,7 +28,7 @@ const instantiateValueObject = <TValueObject>(
 
 const fromValue = <TValueObject>(type: ValueObjectStaticFactory<TValueObject>, value: unknown): TValueObject => {
     if (value instanceof type) {
-        return value as TValueObject;
+        return value;
     }
 
     return instantiateValueObject(type, "from", value, () => new type(value));
