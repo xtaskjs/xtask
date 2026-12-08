@@ -1,6 +1,6 @@
 {
   "name": "@xtaskjs/bots",
-  "version": "1.0.16",
+  "version": "2.0.0",
   "description": "Bots integration core for xtaskjs.",
   "author": "Javier Rodriguez Soler",
   "homepage": "https://xtaskjs.io",
