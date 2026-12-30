@@ -5,6 +5,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Unreleased
 
+- Update parse5 to 8.1.1 or later for security, resolve modern package exports and retain CommonJS and ESM compatibility.
 - Limit requests to dedicated Fastify static mounts by default. See the README for proxy deployment and legacy root-mount guidance.
 
 ## 1.0.25 (2026-04-06)

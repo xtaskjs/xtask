@@ -86,6 +86,9 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      - name: Test built HTTP adapters (CommonJS and ESM)
+        run: node --test scripts/http-adapters-built.test.mjs
+
   security-audit:
     name: Dependency audit report (${{ matrix.package }})
     # Diagnostic only. The verify job is the production security gate.
