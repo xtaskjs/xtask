@@ -72,7 +72,7 @@
       "socket.io@4>socket.io-parser": "~4.2.7",
       "express@5>proxy-addr": "^2.0.8",
       "form-data@4": "^4.0.6",
-      "hono@4": "^4.12.25",
+      "hono@4": "^4.13.26",
       "fast-uri@3": "^3.1.7",
       "@whiskeysockets/baileys>sharp": "^0.35.5",
       "ip-address@10": "^10.3.1",

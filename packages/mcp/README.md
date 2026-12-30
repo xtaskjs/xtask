@@ -95,6 +95,23 @@ Install peer dependencies:
 npm install @modelcontextprotocol/sdk zod
 ```
 
+#### Security: Hono transitive dependencies
+
+The official SDK pulls in Hono (including through its Node server adapter).
+For GHSA-fchq-xxfc-3c5m, use Hono 4.13.26 or newer within the 4.x line.
+The xTaskJS workspace pins that minimum, but workspace overrides are not
+inherited by applications consuming the published package. The SDK versions
+1.32.2 and 1.32.3 still declare a lower Hono minimum, so updating the SDK alone
+does not guarantee the fix.
+
+Refresh your own lockfile, check all Hono resolutions with
+`npm ls hono --all` or `pnpm why -r hono`, and audit the application.
+If a vulnerable 4.x resolution remains, use a root override scoped to that major
+(npm: `"overrides": { "hono@4": "^4.13.26" }`; pnpm:
+`"pnpm": { "overrides": { "hono@4": "^4.13.26" } }`) and regenerate the lockfile.
+The advisory concerns AWS Lambda adapters behind an application load balancer;
+this does not establish that every MCP transport is affected.
+
 ### stdio
 
 ```typescript
