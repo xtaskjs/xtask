@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## Unreleased
+
+- Update parse5 to 8.1.1 or later for security, resolve modern package exports and retain CommonJS and ESM compatibility.
+
 ## 1.0.23 (2026-04-06)
 
 **Note:** Version bump only for package @xtaskjs/express-http

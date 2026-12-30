@@ -1,6 +1,5 @@
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { parse } from "parse5";
 
 const HTML = "http://www.w3.org/1999/xhtml";
 const rawTextElements = new Set(["script", "style", "noscript", "xmp", "iframe", "noembed", "noframes", "plaintext"]);
@@ -32,7 +31,9 @@ type TemplateNode = {
 };
 type Slot = { start: number; end: number; kind: "text" | "attribute" | "link"; raw?: string; fragment?: boolean };
 
-const getSlots = (source: string): Slot[] => {
+const getSlots = async (source: string): Promise<Slot[]> => {
+  // parse5 8 is ESM-only; native import keeps both published entry points working.
+  const { parse } = await import("parse5");
   const slots: Slot[] = [];
   const visit = (node: TemplateNode, restricted: boolean, parent?: TemplateNode) => {
     restricted ||= (node.namespaceURI !== undefined && node.namespaceURI !== HTML) ||
@@ -85,8 +86,8 @@ const asText = (value: unknown): string => {
     typeof value === "boolean" || typeof value === "bigint" ? String(value) : "";
 };
 
-const renderHtml = (source: string, model: Record<string, unknown>): string => {
-  const slots = getSlots(source);
+const renderHtml = async (source: string, model: Record<string, unknown>): Promise<string> => {
+  const slots = await getSlots(source);
   const placeholders = /{{{\s*([\w.]+)\s*}}}|{{\s*([\w.]+)\s*}}/g;
   return source.replace(placeholders, (placeholder: string, rawKey: string | undefined,
     textKey: string | undefined, offset: number) => {
