@@ -89,6 +89,59 @@ jobs:
       - name: Test built HTTP adapters (CommonJS and ESM)
         run: node --test scripts/http-adapters-built.test.mjs
 
+  typeorm-compat:
+    # The verify job covers the TypeORM version in the lockfile (1.x). This job
+    # covers every other major declared in the packages' peerDependencies.
+    name: TypeORM compatibility (${{ matrix.typeorm }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        typeorm:
+          - "0.3.x"
+    env:
+      TYPEORM_VERSION: ${{ matrix.typeorm }}
+      TYPEORM_PACKAGES: "--filter @xtaskjs/typeorm --filter @xtaskjs/cqrs --filter @xtaskjs/event-source"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Use pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Force TypeORM version
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          pkg.pnpm = pkg.pnpm || {};
+          pkg.pnpm.overrides = { ...pkg.pnpm.overrides, typeorm: process.env.TYPEORM_VERSION };
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
+          NODE
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Check installed TypeORM version
+        run: |
+          for pkg in typeorm cqrs event-source; do
+            version=$(node -p "require('./packages/$pkg/node_modules/typeorm/package.json').version")
+            echo "packages/$pkg -> typeorm $version"
+            node -e "const [want, got] = process.argv.slice(1); const major = (v) => v.split('.').slice(0, 2).join('.'); if (major(want.replace('.x', '.0')) !== major(got)) { console.error('expected ' + want + ', got ' + got); process.exit(1); }" "$TYPEORM_VERSION" "$version"
+          done
+
+      - name: Type-check
+        run: pnpm $TYPEORM_PACKAGES exec tsc --noEmit -p .
+
+      - name: Test
+        run: pnpm $TYPEORM_PACKAGES test
+
   security-audit:
     name: Dependency audit report (${{ matrix.package }})
     # Diagnostic only. The verify job is the production security gate.
