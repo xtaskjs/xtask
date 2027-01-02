@@ -275,9 +275,6 @@ importers:
       '@xtaskjs/core':
         specifier: workspace:^
         version: link:../core
-      '@xtaskjs/typeorm':
-        specifier: workspace:^
-        version: link:../typeorm
       reflect-metadata:
         specifier: ^0.1.12 || ^0.2.0
         version: 0.2.2
@@ -285,6 +282,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^4.1.7
         version: 4.1.7(vitest@5.1.2)
+      '@xtaskjs/typeorm':
+        specifier: workspace:^
+        version: link:../typeorm
       nodemon:
         specifier: ^3.1.10
         version: 3.1.14
@@ -315,9 +315,6 @@ importers:
       '@xtaskjs/queues':
         specifier: workspace:^
         version: link:../queues
-      '@xtaskjs/typeorm':
-        specifier: workspace:^
-        version: link:../typeorm
       reflect-metadata:
         specifier: ^0.1.12 || ^0.2.0
         version: 0.2.2
@@ -325,6 +322,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^4.1.7
         version: 4.1.7(vitest@5.1.2)
+      '@xtaskjs/typeorm':
+        specifier: workspace:^
+        version: link:../typeorm
       nodemon:
         specifier: ^3.1.10
         version: 3.1.14

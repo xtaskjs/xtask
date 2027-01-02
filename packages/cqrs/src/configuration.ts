@@ -1,10 +1,10 @@
 import { MemoryIdempotencyStore } from "./idempotency";
-import { CqrsOptions } from "./types";
+import { type CqrsOptions, type CqrsResolvedOptions } from "./types";
 
 const DEFAULT_READ_DATA_SOURCE_NAME = "read";
 const DEFAULT_WRITE_DATA_SOURCE_NAME = "write";
 
-let configuration: Required<CqrsOptions> = {
+let configuration: CqrsResolvedOptions = {
   readDataSourceName: DEFAULT_READ_DATA_SOURCE_NAME,
   writeDataSourceName: DEFAULT_WRITE_DATA_SOURCE_NAME,
   idempotencyStore: new MemoryIdempotencyStore(),
@@ -18,17 +18,18 @@ const normalizeName = (value: string | undefined, fallback: string): string => {
   return fallback;
 };
 
-export const configureCqrs = (options: CqrsOptions = {}): Required<CqrsOptions> => {
+export const configureCqrs = (options: CqrsOptions = {}): CqrsResolvedOptions => {
   configuration = {
     readDataSourceName: normalizeName(options.readDataSourceName, configuration.readDataSourceName),
     writeDataSourceName: normalizeName(options.writeDataSourceName, configuration.writeDataSourceName),
     idempotencyStore: options.idempotencyStore || configuration.idempotencyStore,
+    persistence: options.persistence !== undefined ? options.persistence : configuration.persistence,
   };
 
   return getCqrsConfiguration();
 };
 
-export const getCqrsConfiguration = (): Required<CqrsOptions> => ({
+export const getCqrsConfiguration = (): CqrsResolvedOptions => ({
   ...configuration,
 });
 

@@ -37,6 +37,7 @@ import {
   resetCqrsIntegration,
   shutdownCqrsIntegration,
 } from "../src";
+import { createTypeOrmCqrsPersistence, TypeOrmCqrsPersistence } from "../src/typeorm";
 
 @Entity("users")
 class UserEntity {
@@ -403,6 +404,32 @@ describe("@xtaskjs/cqrs integration", () => {
 
     await expect(container.getByName<CommandBus>(getCommandBusToken()).execute(new CreateUserCommand("x", "y"))).rejects.toThrow(
       "No CQRS command handler registered for 'CreateUserCommand'"
+    );
+  });
+  test("uses an explicit TypeORM adapter with its own data source names", async () => {
+    await resetCqrsIntegration();
+    configureCqrs({
+      persistence: createTypeOrmCqrsPersistence({ readDataSourceName: "read-db", writeDataSourceName: "write-db" }),
+    });
+    const container = new Container();
+    registerTypeOrmDataSource({ name: "write-db", type: "sqljs", entities: [UserEntity], synchronize: true });
+    registerTypeOrmDataSource({ name: "read-db", type: "sqljs", entities: [UserEntity], synchronize: true });
+    container.registerWithName(CqrsFacade, { scope: "singleton" }, CqrsFacade.name);
+
+    await initializeTypeOrmIntegration(container);
+    await initializeCqrsIntegration(container, new ApplicationLifeCycle());
+
+    const manager = getCqrsLifecycleManager();
+    const facade = container.get(CqrsFacade);
+    expect(manager.getPersistence()).toBeInstanceOf(TypeOrmCqrsPersistence);
+    expect(manager.getWriteDataSource<DataSource>().options.name).toBe("write-db");
+    expect(facade.readDataSource.options.name).toBe("read-db");
+    expect(facade.writeRepository.metadata.target).toBe(UserEntity);
+  });
+
+  test("reports a missing TypeORM data source with the configured name", async () => {
+    await expect(initializeCqrsIntegration(new Container(), new ApplicationLifeCycle())).rejects.toThrow(
+      "CQRS read datasource 'read-db' is not initialized"
     );
   });
 });

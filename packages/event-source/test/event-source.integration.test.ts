@@ -32,6 +32,7 @@ import {
   resetEventSourceIntegration,
   shutdownEventSourceIntegration,
 } from "../src";
+import { createTypeOrmEventStore as createSubpathTypeOrmEventStore, TypeOrmEventStore } from "../src/typeorm";
 
 const flushQueue = async (cycles = 4): Promise<void> => {
   for (let index = 0; index < cycles; index += 1) {
@@ -156,9 +157,12 @@ describe("@xtaskjs/event-source integration", () => {
     ]);
   });
 
-  test("persists event streams in TypeORM-backed storage", async () => {
+  test.each([
+    ["@xtaskjs/event-source/typeorm", createSubpathTypeOrmEventStore],
+    ["the deprecated main entry export", createTypeOrmEventStore],
+  ])("persists event streams in TypeORM-backed storage from %s", async (_source, createStore) => {
     @EventSource({
-      store: createTypeOrmEventStore({
+      store: createStore({
         dataSourceName: "events-db",
         tableName: "event_store_records",
       }),
@@ -186,6 +190,9 @@ describe("@xtaskjs/event-source integration", () => {
 
     const reloaded = await container.get(EventSourceFacade).users.load("user-2");
     expect(reloaded.email).toBe("grace@example.com");
+    if (createStore === createSubpathTypeOrmEventStore) {
+      expect(getEventSourceLifecycleManager().getStore()).toBeInstanceOf(TypeOrmEventStore);
+    }
   });
 
   test("publishes stored events through the queues package for broker-backed delivery", async () => {

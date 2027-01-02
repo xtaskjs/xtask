@@ -1,6 +1,4 @@
-import { ApplicationLifeCycle, Container } from "@xtaskjs/core";
-import { DataSource, ObjectLiteral, ObjectType, Repository } from "typeorm";
-import { getTypeOrmLifecycleManager } from "@xtaskjs/typeorm";
+import { type ApplicationLifeCycle, type Container } from "@xtaskjs/core";
 import { CommandBus, EventBus, QueryBus } from "./bus";
 import { getCqrsConfiguration, resetCqrsConfiguration } from "./configuration";
 import { MemoryIdempotencyStore } from "./idempotency";
@@ -14,6 +12,7 @@ import {
   resolveMessageName,
   resolvePayloadMessageName,
 } from "./metadata";
+import type { CqrsPersistenceAdapter, CqrsPersistenceContext, CqrsSide } from "./persistence";
 import {
   getCommandBusToken,
   getCommandHandlerToken,
@@ -29,15 +28,58 @@ import {
   getWriteRepositoryToken,
 } from "./tokens";
 import {
-  IIdempotencyStore,
-  ICommandHandler,
-  IEventHandler,
-  IProcessManager,
-  IProjectionRebuilder,
-  IQueryHandler,
-  MessageReference,
-  ProcessManagerContext,
+  type IIdempotencyStore,
+  type ICommandHandler,
+  type IEventHandler,
+  type IProcessManager,
+  type IProjectionRebuilder,
+  type IQueryHandler,
+  type MessageReference,
+  type ProcessManagerContext,
 } from "./types";
+
+const isMissingTypeOrm = (error: any): boolean => {
+  const code = error?.code;
+  const firstLine = String(error?.message || "").split("\n")[0];
+  return (
+    (code === "MODULE_NOT_FOUND" || code === "ERR_MODULE_NOT_FOUND") &&
+    (firstLine.includes("'typeorm'") || firstLine.includes("'@xtaskjs/typeorm'") ||
+      firstLine.includes('"typeorm"') || firstLine.includes('"@xtaskjs/typeorm"'))
+  );
+};
+
+/** TypeORM adapter when @xtaskjs/typeorm and typeorm are installed; none otherwise. */
+const loadDefaultPersistence = async (): Promise<CqrsPersistenceAdapter | undefined> => {
+  try {
+    const { TypeOrmCqrsPersistence } = await import("./typeorm");
+    return new TypeOrmCqrsPersistence();
+  } catch (error) {
+    if (isMissingTypeOrm(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+const resolvePersistence = async (
+  context: CqrsPersistenceContext
+): Promise<CqrsPersistenceAdapter | undefined> => {
+  const configured = getCqrsConfiguration().persistence;
+  if (configured === false) {
+    return undefined;
+  }
+
+  const adapter = configured === undefined
+    ? await loadDefaultPersistence()
+    : typeof configured === "function"
+      ? await configured(context)
+      : configured;
+
+  if (adapter && typeof adapter.initialize === "function") {
+    await adapter.initialize(context);
+  }
+  return adapter;
+};
 
 const assertHandlerMethod = (handler: any, method: "execute" | "handle", messageType: string): void => {
   if (typeof handler?.[method] !== "function") {
@@ -51,6 +93,7 @@ export class CqrsLifecycleManager {
   private stoppingRegistered = false;
   private initialized = false;
   private idempotencyStore: IIdempotencyStore = new MemoryIdempotencyStore();
+  private persistence?: CqrsPersistenceAdapter;
   private readonly commandHandlers = new Map<string, ICommandHandler<any, any>>();
   private readonly queryHandlers = new Map<string, IQueryHandler<any, any>>();
   private readonly eventHandlers = new Map<string, IEventHandler<any>[]>();
@@ -66,7 +109,14 @@ export class CqrsLifecycleManager {
     await this.destroy();
     this.container = container;
     this.lifecycle = lifecycle;
-    this.idempotencyStore = getCqrsConfiguration().idempotencyStore || new MemoryIdempotencyStore();
+    const configuration = getCqrsConfiguration();
+    this.idempotencyStore = configuration.idempotencyStore || new MemoryIdempotencyStore();
+    this.persistence = await resolvePersistence({
+      container,
+      lifecycle,
+      readDataSourceName: configuration.readDataSourceName,
+      writeDataSourceName: configuration.writeDataSourceName,
+    });
     this.registerCoreContainerBindings(container);
     this.registerHandlers(container);
     this.registerHandlerContainerBindings(container);
@@ -92,6 +142,11 @@ export class CqrsLifecycleManager {
       await this.idempotencyStore.clear();
     }
     this.idempotencyStore = new MemoryIdempotencyStore();
+    const persistence = this.persistence;
+    this.persistence = undefined;
+    if (persistence && typeof persistence.destroy === "function") {
+      await persistence.destroy();
+    }
     this.container = undefined;
     this.lifecycle = undefined;
     this.initialized = false;
@@ -126,22 +181,27 @@ export class CqrsLifecycleManager {
     return this.idempotencyStore;
   }
 
-  getReadDataSource(): DataSource {
-    const configuration = getCqrsConfiguration();
-    return this.getConfiguredDataSource(configuration.readDataSourceName, "read");
+  /** The persistence adapter in use, or undefined when CQRS runs without one. */
+  getPersistence(): CqrsPersistenceAdapter | undefined {
+    return this.persistence;
   }
 
-  getWriteDataSource(): DataSource {
-    const configuration = getCqrsConfiguration();
-    return this.getConfiguredDataSource(configuration.writeDataSourceName, "write");
+  /** Read-side connection, e.g. a TypeORM `DataSource` with the TypeORM adapter. */
+  getReadDataSource<TConnection = any>(): TConnection {
+    return this.requirePersistence().getConnection("read") as TConnection;
   }
 
-  getReadRepository<T extends ObjectLiteral>(entity: ObjectType<T>): Repository<T> {
-    return this.getReadDataSource().getRepository(entity);
+  /** Write-side connection, e.g. a TypeORM `DataSource` with the TypeORM adapter. */
+  getWriteDataSource<TConnection = any>(): TConnection {
+    return this.requirePersistence().getConnection("write") as TConnection;
   }
 
-  getWriteRepository<T extends ObjectLiteral>(entity: ObjectType<T>): Repository<T> {
-    return this.getWriteDataSource().getRepository(entity);
+  getReadRepository<TRepository = any>(entity: MessageReference): TRepository {
+    return this.requirePersistence().getRepository("read", entity) as TRepository;
+  }
+
+  getWriteRepository<TRepository = any>(entity: MessageReference): TRepository {
+    return this.requirePersistence().getRepository("write", entity) as TRepository;
   }
 
   listProjectionRebuilders(): string[] {
@@ -338,13 +398,16 @@ export class CqrsLifecycleManager {
     anyContainer.registerNamedInstance(getEventBusToken(), this.eventBus);
     anyContainer.registerNamedInstance(getIdempotencyStoreToken(), this.idempotencyStore);
 
-    const readDataSource = this.getReadDataSource();
-    const writeDataSource = this.getWriteDataSource();
-    anyContainer.registerNamedInstance(getReadDataSourceToken(), readDataSource);
-    anyContainer.registerNamedInstance(getWriteDataSourceToken(), writeDataSource);
+    const persistence = this.persistence;
+    if (!persistence) {
+      return;
+    }
 
-    this.registerRepositoryAliases("read", readDataSource, anyContainer);
-    this.registerRepositoryAliases("write", writeDataSource, anyContainer);
+    anyContainer.registerNamedInstance(getReadDataSourceToken(), persistence.getConnection("read"));
+    anyContainer.registerNamedInstance(getWriteDataSourceToken(), persistence.getConnection("write"));
+
+    this.registerRepositoryAliases("read", persistence, anyContainer);
+    this.registerRepositoryAliases("write", persistence, anyContainer);
   }
 
   private registerHandlerContainerBindings(container?: Container): void {
@@ -392,32 +455,23 @@ export class CqrsLifecycleManager {
   }
 
   private registerRepositoryAliases(
-    side: "read" | "write",
-    dataSource: DataSource,
+    side: CqrsSide,
+    persistence: CqrsPersistenceAdapter,
     container: { registerNamedInstance(name: string, instance: any): void }
   ): void {
-    for (const metadata of dataSource.entityMetadatas) {
-      const entityTarget = metadata.target;
-      if (typeof entityTarget !== "function" && typeof entityTarget !== "string") {
-        continue;
-      }
-
-      const repository = dataSource.getRepository(entityTarget as any);
-      const token = side === "read"
-        ? getReadRepositoryToken(entityTarget as MessageReference)
-        : getWriteRepositoryToken(entityTarget as MessageReference);
-      container.registerNamedInstance(token, repository);
+    for (const entity of persistence.listEntities?.(side) || []) {
+      const token = side === "read" ? getReadRepositoryToken(entity) : getWriteRepositoryToken(entity);
+      container.registerNamedInstance(token, persistence.getRepository(side, entity));
     }
   }
 
-  private getConfiguredDataSource(name: string, side: "read" | "write"): DataSource {
-    try {
-      return getTypeOrmLifecycleManager().getDataSource(name);
-    } catch (error: any) {
+  private requirePersistence(): CqrsPersistenceAdapter {
+    if (!this.persistence) {
       throw new Error(
-        `CQRS ${side} datasource '${name}' is not initialized. Register it with @xtaskjs/typeorm and ensure initializeTypeOrmIntegration() runs before initializeCqrsIntegration().`
+        "CQRS persistence is not configured. Install @xtaskjs/typeorm and typeorm, or pass an adapter with configureCqrs({ persistence })."
       );
     }
+    return this.persistence;
   }
 }
 

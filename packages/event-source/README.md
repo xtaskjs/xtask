@@ -20,7 +20,7 @@ npm install @xtaskjs/queues amqplib
 - Event-sourced aggregate roots with decorator-based event appliers.
 - Aggregate repositories registered in the xtaskjs container for constructor and property injection.
 - A lifecycle-managed event store abstraction with an in-memory implementation by default.
-- A TypeORM event-store adapter for durable stream persistence.
+- A TypeORM event-store adapter for durable stream persistence, in `@xtaskjs/event-source/typeorm`. The main entry point works without TypeORM installed.
 - An optional queue publisher bridge for pushing stored events to the xtaskjs queues package, including RabbitMQ transports.
 - In-process event subscribers for projections, integrations, and side effects without taking over CQRS responsibilities.
 
@@ -31,11 +31,8 @@ npm install @xtaskjs/queues amqplib
 
 ## Configure Event Sourcing
 ```typescript
-import {
-  EventSource,
-  createQueueEventPublisher,
-  createTypeOrmEventStore,
-} from "@xtaskjs/event-source";
+import { EventSource, createQueueEventPublisher } from "@xtaskjs/event-source";
+import { createTypeOrmEventStore } from "@xtaskjs/event-source/typeorm";
 
 @EventSource({
   store: createTypeOrmEventStore({
@@ -51,6 +48,12 @@ class EventSourceConfiguration {}
 ```
 
 If you do not configure a store, xtaskjs uses an in-memory event store.
+
+`createTypeOrmEventStore` and `TypeOrmEventStore` are still exported from
+`@xtaskjs/event-source`, but that export is deprecated: it loads TypeORM on first
+use. Import them from `@xtaskjs/event-source/typeorm` instead. Any `IEventStore`
+implementation can be passed as `store`; see
+[Writing a persistence adapter](https://github.com/xtaskjs/xtask/blob/main/docs/persistence-adapters.md).
 
 ## Define An Aggregate
 ```typescript

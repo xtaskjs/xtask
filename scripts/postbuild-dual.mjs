@@ -55,4 +55,30 @@ try {
   // Some packages may not emit declarations in specific scenarios.
 }
 
+// Subpath exports (e.g. "./typeorm") get the same ESM wrapper around their CJS build.
+for (const [subpath, target] of Object.entries(packageJson.exports ?? {})) {
+  if (subpath === "." || typeof target?.import !== "string" || typeof target?.require !== "string") {
+    continue;
+  }
+
+  const esmFile = path.join(packageDir, target.import);
+  const cjsFile = path.join(packageDir, target.require);
+  if (!existsSync(cjsFile)) {
+    console.error(`Missing CJS build for export '${subpath}': ${target.require}`);
+    process.exit(1);
+  }
+
+  let relative = path.relative(path.dirname(esmFile), cjsFile).split(path.sep).join("/");
+  if (!relative.startsWith(".")) {
+    relative = `./${relative}`;
+  }
+
+  await mkdir(path.dirname(esmFile), { recursive: true });
+  await writeFile(
+    esmFile,
+    [`import cjs from "${relative}";`, `export * from "${relative}";`, "export default cjs;", ""].join("\n"),
+    "utf8"
+  );
+}
+
 console.log(`Dual package artifacts generated for ${packageJson.name}`);

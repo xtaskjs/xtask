@@ -1,6 +1,7 @@
 import type { Container } from "@xtaskjs/core";
 import type { CommandBus, EventBus, QueryBus } from "./bus";
 import type { CqrsLifecycleManager } from "./lifecycle";
+import type { CqrsPersistenceAdapter, CqrsPersistenceFactory } from "./persistence";
 
 export type MessageReference<T = any> = string | (new (...args: any[]) => T);
 
@@ -8,7 +9,15 @@ export interface CqrsOptions {
   readDataSourceName?: string;
   writeDataSourceName?: string;
   idempotencyStore?: IIdempotencyStore;
+  /**
+   * Storage behind the read and write sides. When omitted, CQRS uses
+   * `@xtaskjs/cqrs/typeorm` if @xtaskjs/typeorm and typeorm are installed, and
+   * runs without persistence otherwise. `false` disables persistence.
+   */
+  persistence?: CqrsPersistenceAdapter | CqrsPersistenceFactory | false;
 }
+
+export type CqrsResolvedOptions = Required<Omit<CqrsOptions, "persistence">> & Pick<CqrsOptions, "persistence">;
 
 export interface ICommandHandler<TCommand = any, TResult = any> {
   execute(command: TCommand): Promise<TResult> | TResult;

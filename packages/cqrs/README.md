@@ -6,13 +6,19 @@ This package is part of the xtaskjs project, hosted at [xtaskjs.io](https://xtas
 
 ## Installation
 ```bash
-npm install @xtaskjs/cqrs @xtaskjs/typeorm reflect-metadata typeorm
+npm install @xtaskjs/cqrs reflect-metadata
+```
+
+To keep the read and write sides in TypeORM data sources, also install:
+
+```bash
+npm install @xtaskjs/typeorm typeorm
 ```
 
 ## What It Provides
 - Command, query, and event buses registered in the xtaskjs container.
 - Decorators for command handlers, query handlers, event handlers, process managers, and projection rebuilders.
-- Read/write datasource aliases backed by `@xtaskjs/typeorm`.
+- Read/write datasource and repository aliases backed by a persistence adapter: TypeORM (`@xtaskjs/cqrs/typeorm`), in memory, or your own.
 - Injection decorators for read and write repositories without hard-coding datasource names.
 - Automatic in-memory command idempotency helpers with an overridable store.
 - Lifecycle integration so CQRS bindings are initialized on startup and reset on shutdown.
@@ -46,6 +52,34 @@ class ReadDatabase {}
 })
 class CqrsConfiguration {}
 ```
+
+When `@xtaskjs/typeorm` and `typeorm` are installed, CQRS uses the TypeORM
+adapter by default, so this configuration needs nothing else.
+
+## Persistence Adapters
+The read and write sides sit behind a `CqrsPersistenceAdapter`, so CQRS does
+not depend on an ORM. Pick one with the `persistence` option:
+
+| `persistence` | Behaviour |
+| --- | --- |
+| omitted | TypeORM adapter if `@xtaskjs/typeorm` and `typeorm` are installed; otherwise no persistence. |
+| `createTypeOrmCqrsPersistence()` from `@xtaskjs/cqrs/typeorm` | TypeORM data sources registered with `@xtaskjs/typeorm`. |
+| `createInMemoryCqrsPersistence()` | Repositories kept in memory, for tests and prototypes. |
+| your adapter, or a factory returning one | Any other storage. See [Writing a persistence adapter](https://github.com/xtaskjs/xtask/blob/main/docs/persistence-adapters.md). |
+| `false` | No persistence: only the buses. |
+
+```typescript
+import { configureCqrs, createInMemoryCqrsPersistence, InMemoryCqrsRepository } from "@xtaskjs/cqrs";
+
+configureCqrs({
+  persistence: createInMemoryCqrsPersistence({ entities: [UserEntity], shareSides: true }),
+});
+
+// In a handler: @InjectWriteRepository(UserEntity) users: InMemoryCqrsRepository<UserEntity>
+```
+
+Without persistence, the datasource and repository tokens are not registered
+and `getReadRepository()` throws.
 
 ## Register Handlers
 ```typescript

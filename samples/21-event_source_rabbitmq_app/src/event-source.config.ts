@@ -1,8 +1,5 @@
-import {
-  createQueueEventPublisher,
-  createTypeOrmEventStore,
-  EventSource,
-} from "@xtaskjs/event-source";
+import { createQueueEventPublisher, EventSource } from "@xtaskjs/event-source";
+import { createTypeOrmEventStore } from "@xtaskjs/event-source/typeorm";
 
 @EventSource({
   store: createTypeOrmEventStore({

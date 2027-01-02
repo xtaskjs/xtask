@@ -48,6 +48,7 @@ function collectWorkspacePackages() {
     const dependencies = {
       ...(pkg.manifest.dependencies || {}),
       ...(pkg.manifest.optionalDependencies || {}),
+      ...(pkg.manifest.peerDependencies || {}),
     };
 
     pkg.internalDependencies = Object.keys(dependencies)

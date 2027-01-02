@@ -12,6 +12,19 @@
       "import": "./dist/esm/index.js",
       "require": "./dist/cjs/index.js",
       "default": "./dist/esm/index.js"
+    },
+    "./typeorm": {
+      "types": "./dist/cjs/typeorm/index.d.ts",
+      "import": "./dist/esm/typeorm/index.js",
+      "require": "./dist/cjs/typeorm/index.js",
+      "default": "./dist/esm/typeorm/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "typeorm": [
+        "dist/cjs/typeorm/index.d.ts"
+      ]
     }
   },
   "files": [
@@ -43,12 +56,20 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@xtaskjs/core": "workspace:^",
-    "@xtaskjs/typeorm": "workspace:^"
+    "@xtaskjs/core": "workspace:^"
   },
   "peerDependencies": {
     "reflect-metadata": "^0.1.12 || ^0.2.0",
-    "typeorm": "^0.3.31 || ^1.1.0"
+    "typeorm": "^0.3.31 || ^1.1.0",
+    "@xtaskjs/typeorm": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@xtaskjs/typeorm": {
+      "optional": true
+    },
+    "typeorm": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "nodemon": "^3.1.10",
@@ -58,7 +79,8 @@
     "typeorm": "^1.1.4",
     "typescript": "^5.9.2",
     "vitest": "^5.1.2",
-    "@vitest/coverage-v8": "^4.1.7"
+    "@vitest/coverage-v8": "^4.1.7",
+    "@xtaskjs/typeorm": "workspace:^"
   },
   "module": "dist/esm/index.js"
 }

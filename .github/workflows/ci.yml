@@ -89,6 +89,9 @@ jobs:
       - name: Test built HTTP adapters (CommonJS and ESM)
         run: node --test scripts/http-adapters-built.test.mjs
 
+      - name: Test built CQRS and event sourcing without TypeORM
+        run: node --test scripts/orm-optional-built.test.mjs
+
   typeorm-compat:
     # The verify job covers the TypeORM version in the lockfile (1.x). This job
     # covers every other major declared in the packages' peerDependencies.
