@@ -8,3 +8,4 @@ export * from "./service";
 export * from "./module";
 export * from "./decorators";
 export * from "./lifecycle";
+export * from "./integration";

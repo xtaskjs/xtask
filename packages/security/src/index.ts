@@ -8,3 +8,4 @@ export * from "./authorization";
 export * from "./decorators";
 export * from "./guards";
 export * from "./lifecycle";
+export * from "./integration";

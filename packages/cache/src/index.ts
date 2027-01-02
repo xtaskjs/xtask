@@ -15,3 +15,4 @@ export * from "./decorators";
 export * from "./http-cache.decorators";
 export * from "./management";
 export * from "./lifecycle";
+export * from "./integration";

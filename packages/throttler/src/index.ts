@@ -9,3 +9,4 @@ export * from "./metadata";
 export * from "./guards";
 export * from "./decorators";
 export * from "./lifecycle";
+export * from "./integration";

@@ -5,5 +5,6 @@ export * from "./configuration";
 export * from "./decorators";
 export * from "./idempotency";
 export * from "./lifecycle";
+export * from "./integration";
 export * from "./tokens";
 export * from "./types";

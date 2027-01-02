@@ -9,3 +9,4 @@ export * from "./decorators";
 export * from "./service";
 export * from "./pipe";
 export * from "./lifecycle";
+export * from "./integration";

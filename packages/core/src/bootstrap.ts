@@ -10,6 +10,7 @@ import {
     XTaskHttpApplication,
 } from "./http";
 import type { CreateApplicationOptions } from "./http";
+import type { IntegrationRuntime } from "./integrations";
 
 export async function Bootstrap(): Promise<Kernel> {
     const app = await CreateApplication();
@@ -35,13 +36,16 @@ export async function CreateApplication(
     const listeners = new KernelListeners();
     registerEventHandlers(listeners, lifecycle);
 
+    let integrations: IntegrationRuntime | undefined;
     await lifecycle.boot(async () => {
         await kernel.boot(lifecycle);
-        await registerContainerInLifecycle(kernel, lifecycle);
+        integrations = await registerContainerInLifecycle(kernel, lifecycle, {
+            integrations: options.integrations,
+        });
     });
 
     const adapter = createHttpAdapter(options.adapter, options.adapterInstance, options.clientIdentity);
-    const app = new XTaskHttpApplication({ adapter, lifecycle, kernel });
+    const app = new XTaskHttpApplication({ adapter, lifecycle, kernel, integrations });
 
     if (options.autoListen) {
         await app.listen(options.server);

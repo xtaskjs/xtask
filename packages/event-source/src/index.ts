@@ -5,6 +5,7 @@ export * from "./bus";
 export * from "./configuration";
 export * from "./decorators";
 export * from "./lifecycle";
+export * from "./integration";
 export * from "./metadata";
 export * from "./repository";
 export * from "./tokens";
