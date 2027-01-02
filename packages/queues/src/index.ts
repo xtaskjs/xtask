@@ -7,5 +7,6 @@ export * from "./configuration";
 export * from "./decorators";
 export * from "./queue.service";
 export * from "./lifecycle";
+export * from "./integration";
 export * from "./in-memory.transport";
 export * from "./broker-transports";

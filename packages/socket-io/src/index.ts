@@ -7,3 +7,4 @@ export * from "./configuration";
 export * from "./decorators";
 export * from "./socket-io.service";
 export * from "./lifecycle";
+export * from "./integration";

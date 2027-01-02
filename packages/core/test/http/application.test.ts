@@ -400,6 +400,60 @@ describe("XTaskHttpApplication", () => {
     expect(shutdownInternationalizationIntegration).toHaveBeenCalledTimes(1);
   }, 30000);
 
+  it("should run explicit integrations through startup, listen and close in stage order", async () => {
+    clearHttpIntegrationResolverOverridesForTesting();
+    const calls: string[] = [];
+    const container = { registerLifeCycleListeners: vi.fn(() => calls.push("listeners")) };
+    const kernel = { getContainer: vi.fn(async () => container) } as any;
+    const lifecycle = {
+      dispatchControllerRoute: vi.fn(),
+      stop: vi.fn(async () => void calls.push("lifecycle.stop")),
+    } as any;
+    const adapter = new FakeNodeAdapter();
+    adapter.close = vi.fn(async () => void calls.push("adapter.close"));
+
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    try {
+      const integrations = await registerContainerInLifecycle(kernel, lifecycle, {
+        integrations: [
+          {
+            name: "app/orm",
+            initialize: () => void calls.push("init:orm"),
+            shutdown: () => void calls.push("shutdown:orm"),
+          },
+          {
+            name: "app/ws",
+            order: 1,
+            dependsOn: ["app/orm"],
+            shutdownStage: "beforeServerClose",
+            initialize: () => void calls.push("init:ws"),
+            afterListen: (_container, _lifecycle, listeningAdapter) =>
+              void calls.push(`listen:ws:${listeningAdapter.type}`),
+            shutdown: () => void calls.push("shutdown:ws"),
+          },
+        ],
+      });
+
+      const app = new XTaskHttpApplication({ adapter: adapter as any, lifecycle, kernel, integrations });
+      await app.listen({ port: 0 });
+      await app.close();
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
+
+    expect(calls).toEqual([
+      "init:orm",
+      "init:ws",
+      "listeners",
+      "listen:ws:node-http",
+      "shutdown:ws",
+      "adapter.close",
+      "lifecycle.stop",
+      "shutdown:orm",
+    ]);
+  });
+
   it("should render a view using adapter renderView", async () => {
     const adapter = {
       type: "node-http" as const,

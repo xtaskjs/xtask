@@ -251,6 +251,16 @@ Tip:
 - Example:
 	- `XTASKJS_BENCH_WARMUP=5 XTASKJS_BENCH_ITERATIONS=20 XTASKJS_BENCH_NODE_ENV=production pnpm -C packages/core benchmark:startup`
 
+## Integrations
+Packages such as `@xtaskjs/typeorm`, `@xtaskjs/queues` or `@xtaskjs/socket-io`
+plug into startup and shutdown through the `XTaskIntegration` contract. Core
+starts every declared `@xtaskjs/*` package that exports `integration`, in
+dependency order (`dependsOn`, then `order`), and shuts them down in reverse
+order. Add your own with `registerIntegration()` or
+`CreateApplication({ integrations: [...] })`.
+
+See [Writing an xtaskjs integration](https://github.com/xtaskjs/xtask/blob/main/docs/integrations.md).
+
 ## Resources
 - Project site and documentation: [xtaskjs.io](https://xtaskjs.io)
 - npm package: [@xtaskjs/core](https://www.npmjs.com/package/@xtaskjs/core)

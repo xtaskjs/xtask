@@ -7,3 +7,4 @@ export * from "./decorators";
 export * from "./metadata";
 export * from "./scheduler.service";
 export * from "./lifecycle";
+export * from "./integration";

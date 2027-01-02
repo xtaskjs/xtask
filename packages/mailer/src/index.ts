@@ -7,3 +7,4 @@ export * from "./renderers";
 export * from "./mailer.service";
 export * from "./decorators";
 export * from "./lifecycle";
+export * from "./integration";

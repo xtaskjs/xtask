@@ -6,4 +6,5 @@ export * from "./decorators";
 export * from "./builder";
 export * from "./mcp.service";
 export * from "./lifecycle";
+export * from "./integration";
 export * from "./sdk-adapter";
